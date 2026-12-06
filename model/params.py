@@ -44,6 +44,14 @@ PARAMS = {
     "emg_tau_ms": 30.0,                         # [ms] EMG envelope low-pass
     "emg_gain": 1.0,                            # [gain] EMG envelope scale
 
+    # ── Rig geometry from the rat reference ────────────────────────────────
+    # Mean segment lengths of 70 tied-belt trials (5 rats x 2 sides, zenodo
+    # x1p50 T trials): thigh GT->KN, shank KN->EA, foot EA->MH. The rig limb is
+    # rescaled to these at construction; muscles and CUT sites scale with it.
+    "limb_thigh_m": 0.03049,                    # [m] thigh (SD 0.0020)
+    "limb_shank_m": 0.03550,                    # [m] shank (SD 0.0034)
+    "limb_foot_m": 0.02154,                     # [m] foot (SD 0.0010)
+
     # ── Reference gait kinematics ───────────────────────────────────────────
     "reference_freq_hz": 1.5,                   # [hz] reference cycle rate
     "reference_hip_offset_rad": -0.25,          # [rad] hip offset

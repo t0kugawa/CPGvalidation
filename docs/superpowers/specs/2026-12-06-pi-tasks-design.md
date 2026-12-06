@@ -248,7 +248,10 @@ measured the same way on both sides**:
   "virtual" speed and this normalisation is the only fair comparison.
 - **Phase.** Both sides are cut into cycles at stance onset: the model uses the logged
   contact force (> 0.5 N, gaps under 150 ms bridged), the rat uses the metatarsal-head
-  marker crossing the calibrated low threshold.
+  marker crossing the calibrated low threshold.  Because the two duty factors differ
+  (0.56-0.60 vs 0.66-0.68), a single normalised cycle compresses stance and swing
+  differently; the ankle waveform is therefore also averaged **separately over the actual
+  stance and swing phases** of every cycle (each normalised to 0-1).
 - **Segment elevations.** With every hinge about +y, the model elevations are the
   negative cumulative joint angles (`pelvis = 0, thigh = -hip, shank = -hip-knee,
   foot = -hip-knee-ankle`); the model ankle in rat convention is `-ankle`.
@@ -256,43 +259,46 @@ measured the same way on both sides**:
   after sign alignment; compared to the rat tables with a sign flip and a circular shift
   allowed (both are arbitrary in PCA), reporting the best |r|.
 
-### 5.5 Results (5 s validation, seed 3, BS-200 kick, ankle range -0.25..2.00 rad)
+### 5.5 Results (15 s showcase, seed 3, BS-200 kick, ankle range -0.25..2.00 rad,
+rig limb rescaled to the rat means: 30.49 / 35.50 / 21.54 mm)
 
 | Metric | Model L / R | Rat L / R |
 |---|---|---|
-| duty factor (kinematic, calibrated) | 0.596 / 0.556 | 0.661 / 0.678 |
-| stride, body frame | 63.8 / 59.7 mm | 101.1 / 98.6 mm (p10-p90 92-110) |
-| cycle period | 0.70 / 0.68 s | 0.99 s |
-| implied speed | 91 / 87 mm/s | 102 / 99 mm/s |
-| ankle waveform r (stance-aligned) | 0.38 / 0.16 | — |
-| ankle waveform best-shift \|r\| | 0.65 / 0.69 | — |
-| temporal synergy 1 \|r\| | 0.96 / 0.96 | — |
-| temporal synergy 2 \|r\| | 0.75 / 0.78 | — |
-| synergy 1/2 contribution | 0.96 / 0.04 | 0.89 / 0.11 |
+| duty factor (kinematic, calibrated) | 0.583 / 0.576 | 0.661 / 0.678 |
+| stride, body frame | 60.4 / 59.1 mm | 101.1 / 98.6 mm (p10-p90 92-110) |
+| cycle period | 0.67 s | 0.99 s |
+| implied speed | 90 / 88 mm/s | 102 / 99 mm/s |
+| ankle r on one cycle axis (stance-aligned) | 0.29 / 0.15 | — |
+| ankle r, actual stance phase | 0.90 / 0.96 | — |
+| ankle r, actual swing phase | 0.95 / 0.80 | — |
+| temporal synergy 1 \|r\| | 0.95 / 0.96 | — |
+| temporal synergy 2 \|r\| | 0.77 / 0.77 | — |
+| bilateral corr_LR | -0.52 | — |
 
 Findings:
 
+- **The "half-cycle shift" was a phase-normalisation artefact.** The two gait patterns have
+  different duty factors (0.58 vs 0.67), so a single normalised cycle stretches stance and
+  swing differently. Averaging the ankle separately over the actual stance and swing phases
+  raises the correlation from 0.15-0.29 to **0.90-0.96 (stance) and 0.80-0.95 (swing)**.
+  The ankle waveform is therefore not the weak point it looked like on the single axis.
 - **The earlier "nothing matches" was mostly a comparison artefact.** Two definitions were
   wrong: duty was compared as contact force (model) against footprints (rat), and stride
   was compared as peak-to-peak foot travel (model) against the published footprint stride.
-  With one calibrated kinematic duty rule and a body-frame stride, the model sits at 90 %
-  of the rat duty and 90 % of its speed.
+  With one calibrated kinematic duty rule and a body-frame stride, the model sits at ~87 %
+  of the rat duty and ~88 % of its speed.
+- **Limb size now matches the rat** (D26): the rig segments were 4-11 % longer than the
+  reference mean. After rescaling, the bilateral correlation improves (-0.45 → -0.52),
+  synergy 2 rises (0.56 → 0.77) and the stride shrinks slightly (64 → 60 mm).
 - **Cadence is the remaining difference:** the model takes shorter, faster steps
-  (0.68 s vs 0.99 s), so its stride is ~60 % of the rat's at the same speed.
-- **Temporal synergy matches** (|r| ≈ 0.96 for synergy 1); the model is even more
-  dominated by one synergy (0.96 vs 0.89).
-- **Ankle waveform:** after widening the joint range the model's ankle excursion is
-  2.26 rad (rat 2.2 rad) instead of a clipped square wave; the stance-aligned correlation
-  is still modest (0.16–0.38), so the ankle *timing* within the cycle remains the weakest
-  CPG output.
+  (0.67 s vs 0.99 s), so its stride is ~60 % of the rat's at nearly the same speed.
 - **Duty/stride are rig-reference properties, not CPG outputs:** in this rig the hip and
   knee are servoed to a fixed procedural trajectory and only the ankle is CPG-driven, so
-  the step length and duty are set by that reference. The cadence difference can only be
-  changed by the reference trajectory or by closing the loop on the hip/knee, which is a
-  conceptual change for the PI.
+  the step length and duty are set by that reference. Closing the loop on the hip/knee is
+  a conceptual change for the PI.
 
-Plots: `runs/range_wide/plots/task3_*.png`; numbers:
-`runs/range_wide/plots/task3_summary.txt`.
+Plots: `runs/final15_scaled/plots/task3_*.png`; numbers:
+`runs/final15_scaled/plots/task3_summary.txt`.
 
 ## 6. Task 4 — STDP restores the circuit after injury
 
@@ -406,7 +412,9 @@ no restoration is possible. At `alpha=0.2` potentiation dominates, the intact si
   static model remains the gait-quality reference.
 
 The recovery figure is produced by `generate_plots.py` (`report3_recovery.png`) from
-`weights_snap.csv` and `run.csv` alone.
+`weights_snap.csv` and `run.csv` alone.  The 60 s protocol was run before the limb rescale
+(D26), so its absolute gait numbers are from the previous rig; the weight restoration
+itself is independent of the limb size.
 
 ## 7. Decisions (PI answers, 2026-12-06)
 

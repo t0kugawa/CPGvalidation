@@ -174,7 +174,8 @@ def plot_rat_summary(result, path):
         syn = result["synergy"][s]
         for j, m in enumerate(syn["matches"], start=1):
             rat = syn[f"rat_temporal_{j}"]
-            model = np.roll(syn["model_temporal"][j - 1], m["shift_points"])
+            model = np.roll(syn["model_temporal"][j - 1] * m["sign"],
+                            m["shift_points"])
             ax.plot(phase, _z(rat), color=f"C{2 * k + j - 1}", alpha=0.5,
                     label=f"rat {s}{j}")
             ax.plot(phase, _z(model), "--", color=f"C{2 * k + j - 1}",

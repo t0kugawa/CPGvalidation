@@ -136,6 +136,10 @@ class Leg:
                                     r_max_hz=PARAMS["leg_ib_max_hz"])
                       for s in SIDES}
 
+        for s in SIDES:
+            self.set_limb_lengths(s, PARAMS["limb_thigh_m"],
+                                  PARAMS["limb_shank_m"],
+                                  PARAMS["limb_foot_m"])
         self.calibrate_spindles()
         self.reset()
         

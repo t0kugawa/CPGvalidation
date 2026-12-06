@@ -478,6 +478,7 @@ mechanical limits (the separate drive/decoder issue already noted).
 | D23 | Renshaw strength `r=0.5` (`MN→R 1.5 pA`, `R⊣MN -2.0 pA`, `p=0.50`). | Best anti-phase correlation with mild MN suppression and `R` at ~49 Hz. |
 | D24 | Ankle joint range widened from `[0.19, 1.10]` to `[-0.25, 2.00]` rad. | The old stop clipped 53-79 % of the rat marker-derived ankle trajectory (raw -0.20..1.99 rad). The 5 s validation keeps the gait (corr -0.63/-0.65, 6/6 cycles, `corr_LR` -0.54) and the ankle excursion grows to 2.26 rad. |
 | D25 | The physical target limb is removed from the scene; the rat reference comes from marker data (`model/rat_reference.py`). | The target fed no signal back to the CPG, used different segment lengths on the same belt, and its feet collided with the treadmill. A phantom, if needed later, must live in a separate space with its own ground. |
+| D26 | Rig limb rescaled to the rat reference: thigh 30.49 mm, shank 35.50 mm, foot 21.54 mm (mean of 70 tied-belt trials, both sides). | The original rig segments (34.2/36.9/22.4 mm) were 4-11 % longer than the rat. Applied at Leg construction; geoms, muscle attachment sites, CUT sites and spindle references scale with the bones. |
 
 ## 12. Open questions
 

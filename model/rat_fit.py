@@ -115,6 +115,89 @@ def model_profiles(run, side, n_points=N_PHASE):
                           n_points=n_points)
 
 
+def model_cycle_segments(run, side, dt_ms=10.0, threshold=0.5):
+    """(stance_start, stance_end, next_stance_start) index triples."""
+    starts = cycle_starts_model(run, side, dt_ms)
+    contact = run[f"contact_{side}"].to_numpy(dtype=float) > threshold
+    segs = []
+    for a, b in zip(starts[:-1], starts[1:]):
+        inside = np.flatnonzero(contact[a:b])
+        if inside.size == 0:
+            continue
+        s_end = int(a + inside[-1] + 1)
+        if s_end - a < 3 or b - s_end < 3:
+            continue
+        segs.append((int(a), s_end, int(b)))
+    return segs
+
+
+def rat_cycle_segments(side, max_trials=None, fraction=0.20):
+    """(stance_start, stance_end, next_stance_start) triples from markers."""
+    _, foot_z = R.representative_trial(side=side, max_trials=max_trials)
+    z = np.asarray(foot_z, dtype=float)
+    lo, hi = np.percentile(z, [5, 95])
+    thr = lo + float(fraction) * (hi - lo)
+    starts = cycle_starts_rat(z, dt_ms=R.SAMPLE_DT_MS)
+    low = z < thr
+    segs = []
+    for a, b in zip(starts[:-1], starts[1:]):
+        inside = np.flatnonzero(low[a:b])
+        if inside.size == 0:
+            continue
+        s_end = int(a + inside[-1] + 1)
+        if s_end - a < 3 or b - s_end < 3:
+            continue
+        segs.append((int(a), s_end, int(b)))
+    return segs
+
+
+def _split_profiles(values, segs, n_points=N_PHASE):
+    """Resample the stance and swing parts of each cycle separately."""
+    phase = np.linspace(0.0, 1.0, n_points, endpoint=False)
+    stance, swing = [], []
+    values = np.asarray(values, dtype=float)
+    for a, s, b in segs:
+        stance.append(np.interp(phase, np.linspace(0.0, 1.0, s - a, endpoint=False),
+                                values[a:s]))
+        swing.append(np.interp(phase, np.linspace(0.0, 1.0, b - s, endpoint=False),
+                               values[s:b]))
+    return (np.asarray(stance), np.asarray(swing))
+
+
+def _zero_shift_corr(a, b):
+    """Best correlation without a shift; the sign is a convention choice."""
+    c = float(np.corrcoef(a, b)[0, 1])
+    return c if abs(c) >= abs(-c) else -c
+
+
+def ankle_phase_split(run, side, n_points=N_PHASE):
+    """Ankle waveform averaged separately over stance and swing.
+
+    The model and the rat have different duty factors, so a single cycle-phase
+    axis compresses stance and swing differently.  Normalising each phase on
+    its own makes the two waveforms comparable.
+    """
+    t = run["t_ms"].to_numpy(dtype=float)
+    dt_ms = float(np.median(np.diff(t))) if len(t) > 1 else 10.0
+    m_segs = model_cycle_segments(run, side, dt_ms)
+    m_st, m_sw = _split_profiles(-run[f"ankle_{side}"].to_numpy(), m_segs, n_points)
+
+    r_segs = rat_cycle_segments(side)
+    angles, _ = R.representative_trial(side=side)
+    r_st, r_sw = _split_profiles(angles["ankle"], r_segs, n_points)
+
+    out = {"n_model": len(m_segs), "n_rat": len(r_segs)}
+    for name, m, r in (("stance", m_st, r_st), ("swing", m_sw, r_sw)):
+        mm = m.mean(axis=0) if len(m) else np.zeros(n_points)
+        rr = r.mean(axis=0) if len(r) else np.zeros(n_points)
+        out[name] = {
+            "model_mean": mm, "model_sd": m.std(axis=0) if len(m) else np.zeros(n_points),
+            "rat_mean": rr, "rat_sd": r.std(axis=0) if len(r) else np.zeros(n_points),
+            "corr": _zero_shift_corr(mm, rr),
+        }
+    return out
+
+
 def segment_elevations(run, side):
     """Model segment elevations in the rat convention (see module docstring)."""
     hip = run[f"hip_{side}"].to_numpy(dtype=float)
@@ -320,7 +403,7 @@ def compare(run_path, t0_ms=500.0, n_points=N_PHASE):
     t = run["t_ms"].to_numpy(dtype=float)
     mask = t >= t0_ms
     out = {"run": str(run_path), "duty": {}, "stride": {}, "cadence": {},
-           "speed": {}, "ankle": {}, "synergy": {}}
+           "speed": {}, "ankle": {}, "ankle_split": {}, "synergy": {}}
     for side in ("L", "R"):
         ref = rat_cycle_stats(side)
         z = run[f"foot_z_{side}"].to_numpy(dtype=float)[mask] * 1000.0
@@ -349,5 +432,6 @@ def compare(run_path, t0_ms=500.0, n_points=N_PHASE):
             "rat": ref["stride_mm"] / ref["period_s"] if ref["period_s"] else float("nan"),
         }
         out["ankle"][side] = ankle_waveform(run, side, n_points)
+        out["ankle_split"][side] = ankle_phase_split(run, side, n_points)
         out["synergy"][side] = temporal_synergy(run, side, n_points)
     return out

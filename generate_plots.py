@@ -136,13 +136,37 @@ def plot_ankle(result, path):
     _save(fig, path)
 
 
+def plot_ankle_phases(result, path):
+    """Ankle waveform split into stance and swing phases (duty-independent)."""
+    phase = np.linspace(0.0, 1.0, 300, endpoint=False)
+    fig, axes = plt.subplots(2, 2, figsize=(11, 7), sharex=True)
+    for col, s in enumerate(SIDES):
+        split = result["ankle_split"][s]
+        for row, name in enumerate(("stance", "swing")):
+            ax = axes[row, col]
+            d = split[name]
+            ax.plot(phase, d["rat_mean"], label="rat")
+            ax.fill_between(phase, d["rat_mean"] - d["rat_sd"],
+                            d["rat_mean"] + d["rat_sd"], alpha=0.2)
+            ax.plot(phase, d["model_mean"], label="model")
+            ax.fill_between(phase, d["model_mean"] - d["model_sd"],
+                            d["model_mean"] + d["model_sd"], alpha=0.2)
+            ax.set_title(f"{s} ankle - {name} (r={d['corr']:.2f})")
+            ax.set_ylabel("ankle angle")
+            ax.grid(alpha=0.3)
+            ax.legend(fontsize=8)
+        axes[1, col].set_xlabel("normalised phase within the phase")
+    fig.suptitle("Ankle waveform by actual stance / swing phase", fontsize=13)
+    _save(fig, path)
+
+
 def plot_synergy(result, path):
     fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
     phase = np.linspace(0.0, 1.0, 300, endpoint=False)
     for ax, s in zip(axes, SIDES):
         syn = result["synergy"][s]
         for k, match in enumerate(syn["matches"], start=1):
-            model = syn["model_temporal"][k - 1]
+            model = syn["model_temporal"][k - 1] * match["sign"]
             rat = syn[f"rat_temporal_{k}"]
             shift = match["shift_points"]
             ax.plot(phase, _z(rat), color=f"C{k - 1}", label=f"rat syn {k}")
@@ -234,6 +258,7 @@ def summarise(result):
         cad = result["cadence"][s]
         sp = result["speed"][s]
         a = result["ankle"][s]
+        spl = result["ankle_split"][s]
         syn = result["synergy"][s]
         lines.append(
             f"{s}: duty {d['model']:.3f} (rat {d['rat']:.3f}, mark.thr "
@@ -243,6 +268,8 @@ def summarise(result):
             f"period {cad['model']:.2f} s (rat {cad['rat']:.2f})  "
             f"speed {sp['model']:.0f} mm/s (rat {sp['rat']:.0f})  "
             f"ankle r(stance) {a['corr_zero_shift']:.2f} |r|best {abs(a['corr']):.2f}  "
+            f"ankle split r stance/swing {spl['stance']['corr']:.2f}/"
+            f"{spl['swing']['corr']:.2f}  "
             f"syn1 |r| {abs(syn['matches'][0]['corr']):.2f} syn2 |r| "
             f"{abs(syn['matches'][1]['corr']):.2f}")
     return "\n".join(lines)
@@ -273,6 +300,7 @@ def main(argv=None):
     plot_duty_stride(result, os.path.join(out, "task3_duty_stride.png"))
     plot_speed(result, os.path.join(out, "task3_cadence_speed.png"))
     plot_ankle(result, os.path.join(out, "task3_ankle_waveform.png"))
+    plot_ankle_phases(result, os.path.join(out, "task3_ankle_stance_swing.png"))
     plot_synergy(result, os.path.join(out, "task3_synergy.png"))
     plot_weights(log, os.path.join(out, "stdp_weights.png"))
     plot_injury(log, os.path.join(out, "injury_recovery.png"))
