@@ -179,28 +179,6 @@ def plot_ankle_phases(result, path):
     _save(fig, path)
 
 
-def plot_joint_summary(result, path):
-    """Mean +/- SD of hip, knee and ankle (rig convention), model vs rat."""
-    joints = ("hip", "knee", "ankle")
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
-    for ax, s in zip(axes, SIDES):
-        d = result["joints"][s]
-        x = np.arange(len(joints))
-        rat = [d[j]["rat_mean"] for j in joints]
-        rat_sd = [d[j]["rat_sd"] for j in joints]
-        mod = [d[j]["model_mean"] for j in joints]
-        mod_sd = [d[j]["model_sd"] for j in joints]
-        ax.bar(x - 0.2, rat, 0.4, yerr=rat_sd, capsize=4, label="rat")
-        ax.bar(x + 0.2, mod, 0.4, yerr=mod_sd, capsize=4, label="model")
-        ax.axhline(0.0, color="k", lw=0.8)
-        ax.set_xticks(x, joints)
-        ax.set_title(f"{s} side joint angles (rig convention)")
-        ax.grid(axis="y", alpha=0.3)
-        ax.legend(fontsize=8)
-    axes[0].set_ylabel("angle (rad)")
-    _save(fig, path)
-
-
 def plot_synergy(result, path):
     fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
     phase = np.linspace(0.0, 1.0, 300, endpoint=False)
@@ -342,7 +320,6 @@ def main(argv=None):
     plot_speed(result, os.path.join(out, "task3_cadence_speed.png"))
     plot_ankle(result, os.path.join(out, "task3_ankle_waveform.png"))
     plot_ankle_phases(result, os.path.join(out, "task3_ankle_stance_swing.png"))
-    plot_joint_summary(result, os.path.join(out, "task3_joint_angles.png"))
     plot_synergy(result, os.path.join(out, "task3_synergy.png"))
     plot_weights(log, os.path.join(out, "stdp_weights.png"))
     plot_injury(log, os.path.join(out, "injury_recovery.png"))
