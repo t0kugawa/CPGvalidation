@@ -4,19 +4,32 @@ from typing import Any
 import nest
 import numpy as np
 
-from persona.parameter import PersonaParam
-from t2xcpg.params import PARAMS
+from t2xcpg.params import IZHI_PARAMS
 
 
 def clamp(x: float, lo: float, hi: float) -> float:
     return float(max(lo, min(hi, x)))
 
 
+def poisson_to_parrot(n: int, poisson_hz: float):
+    poisson = nest.Create("poisson_generator", n)
+    nest.SetStatus(poisson, {"rate": poisson_hz})
+    parrot = nest.Create("parrot_neuron", n)
+    nest.Connect(poisson, parrot, conn_spec={"rule": "one_to_one"})
+
+    return poisson, parrot
+
 def copy_syn_model(name: str, params: dict, wr=None):
     p = dict(params)
     if wr is not None:
         p["weight_recorder"] = wr
     nest.CopyModel("stdp_synapse", name, p)
+
+
+def create_izhi_population(n: int):
+    izhi = nest.Create("izhikevich", n)
+    nest.SetStatus(izhi, IZHI_PARAMS)
+    return izhi
 
 
 def stdp_param_spec(syn_type: str) -> dict:
@@ -45,7 +58,7 @@ STDP_POSTFIX = {"cut_rge": "cut", "ia_rg": "ia", "ia_rge": "ia", "ia_rgf": "ia"}
 def get_jitter_delay(jitter_ms: float | None = None) -> float:
     jitter = PARAMS["delay_jitter_ms"] if jitter_ms is None else float(jitter_ms)
     delay = PARAMS["syn_ms"] + (
-        PARAMS["length_m"] / PARAMS["velocity_mps"]) * 1000.0
+            PARAMS["length_m"] / PARAMS["velocity_mps"]) * 1000.0
     if jitter > 0.0:
         delay += float(np.random.normal(0.0, jitter))
     return float(max(1.0, delay))

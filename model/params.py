@@ -60,12 +60,12 @@ PARAMS = {
     "cut_rate_max_hz": 120.0,                   # [hz] CUT saturation rate
     "cut_active_force_n": 0.01,                 # [n] site contact threshold
     "cut_dt_ms": 2.0,                           # [ms] CUT afferent step
-    "cut_beta": 0.3,                            # [gain] sigmoid slope
-    "cut_p_theta": 10.0,                        # [pressure] sigmoid midpoint
+    "cut_beta": 0.1,                            # [gain] sigmoid slope
+    "cut_p_theta": 25.0,                        # [pressure] sigmoid midpoint
     "cut_tau_ms": 20.0,                         # [ms] low-pass time constant
     "cut_force_floor_n": 1e-4,                  # [n] force dead zone
     "cut_pressure_cap": 100.0,                  # [pressure] pressure cap
-    "cut_pressure_gain": 50.0,                  # [gain] force -> pressure
+    "cut_pressure_gain": 20.0,                  # [gain] force -> pressure
     "cut_contact_on_n": 0.010,                  # [n] stance entry threshold
     "cut_contact_off_n": 0.005,                 # [n] stance exit threshold
     "cut_contact_initial": "stance",            # [choice] initial phase state
@@ -84,7 +84,7 @@ PARAMS = {
     "leg_ia_ta_l0_m": 0.0072,                   # [m] TA reference length
     "leg_ia_k_l": 2000.0,                       # [gain] Leg length gain
     "leg_ia_k_v": 120.0,                        # [gain] Leg velocity gain
-    "leg_ia_k_force": 6.0,                      # [gain] Leg load gain
+    "leg_ia_k_force": 0.0,                      # [gain] Leg load gain (no force term)
     "leg_ia_base_hz": 10.0,                     # [hz] Leg rest rate
     "leg_ia_max_hz": 250.0,                     # [hz] Leg saturation rate
 
@@ -94,7 +94,26 @@ PARAMS = {
     "ib_default_base_hz": 2.0,                  # [hz] default rest rate
     "ib_default_max_hz": 200.0,                 # [hz] default saturation rate
     "leg_ib_k_force": 15.0,                     # [gain] Leg force gain
-    "leg_ib_k_act": 40.0,                       # [gain] Leg activation gain
+    "leg_ib_k_act": 0.0,                        # [gain] Leg activation gain (no activation term)
     "leg_ib_base_hz": 2.0,                      # [hz] Leg rest rate
     "leg_ib_max_hz": 200.0,                     # [hz] Leg saturation rate
+
+    # ── CPG afferent projections ────────────────────────────────────────────
+    "n_cut_site": 12,                           # [n] Poisson generators per CUT site
+    "cut_w_pa": 30.0,                           # [pa] CUT -> RG-E weight
+    "cut_p": 0.35,                              # [fraction] CUT -> RG-E probability
+    "n_ia": 100,                                # [n] Ia relay generators
+    "n_ia_in": 50,                              # [n] Ia inhibitory interneurons
+    "ia_hom_w_pa": 1.0,                         # [pa] Ia -> homonymous RG/MN
+    "ia_hom_p": 0.40,                           # [fraction] Ia homonymous probability
+    "ia_in_w_pa": 3.0,                          # [pa] Ia -> IaIN
+    "ia_ant_w_pa": -2.0,                        # [pa] IaIN -> antagonist MN
+    "ia_in_p": 0.40,                            # [fraction] IaIN probability
+    "n_ib": 100,                                # [n] Ib relay generators
+    "n_ib_in": 50,                              # [n] Ib inhibitory interneurons
+    "ib_in_w_pa": 2.0,                          # [pa] Ib -> InIb
+    "ib_mn_w_pa": -2.0,                         # [pa] InIb -> homonymous MN
+    "ib_rg_w_pa": -2.0,                         # [pa] InIb -> antagonist RG
+    "ib_p": 0.40,                               # [fraction] Ib probability
+    "afferent_delay_ms": 1.0,                   # [ms] afferent synaptic delay
 }

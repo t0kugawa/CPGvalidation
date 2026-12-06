@@ -1,0 +1,100 @@
+# PI Backlog — Post-Bilateral Requests
+
+- **Date:** 2026-12-06
+- **Status:** open; four tasks requested by the PI after the bilateral model was validated.
+- **Related:** `2026-12-05-ankle-sol-ta-cpg-design.md` (approved design, D1–D23).
+
+This file records the four new PI tasks and the known open issues. Design detail for the
+tasks lives in the separate document `2026-12-06-pi-tasks-design.md`.
+
+## 1. Motor Cortex rework (biological start)
+
+**PI intent (verbatim):** the biological brain has no separate circuit to the leading leg;
+the initial cortical push should pass through temporary increased activity on the
+leading-leg flexor via a BS synapse, then stabilise into synchronous activity.
+
+**Current implementation:** a one-time `+500 pA` step on `RG-F_L` plus `RG-E_R` for 60 ms
+(D22). This is a direct current injection into the rhythm generator, not a cortical drive
+through the brainstem.
+
+**Proposed rework:** deliver the one-time kick as a temporary increase of the BS drive onto
+the leading-leg flexor pathway (BS → flexor side), so the rhythm starts through the normal
+brainstem route, then relaxes to the baseline synchronous BS activity.
+
+**Acceptance / fallback:** the rework must match or beat the current bilateral results
+(6 cycles per 5 s, SOL/TA correlation ≈ −0.55, contact ≈ 40%, no saturation blow-up). If it
+stalls or is worse, keep the current implementation and record why.
+
+## 2. Port STDP synapses from `cpg_2legs_fast`
+
+**PI intent:** reimplement the STDP synapses that are present in `cpg_2legs_fast` in our
+model.
+
+**Reference:** `tinycpg/cpg_2legs_fast.py` at git HEAD (`t2xcpg` lineage) contains the STDP
+definitions. The current model deliberately uses static synapses only (design constraint 5);
+this task lifts that restriction for the specific projections that use STDP in the reference.
+
+**Open:** which projections carry STDP in the reference, and whether the PI wants the same
+pairing windows / rates or a simplified port. To be resolved in the task design doc.
+
+## 3. Fit the rat distribution in `data/`
+
+**PI intent:** build a plot showing that the model "fits" the rat distribution in the
+`data` folder.
+
+**What is actually in `data/`:**
+
+- `data/rat-sci-locomotion-main/` — Danner et al. 2023, *Spinal control of locomotion
+  before and after spinal cord injury* (Experimental Neurology 368:114496).
+  - `data/*/*.xlsx` — raw footprint data per session.
+  - `data/df_raw.h5` — raw table with metadata (currently a Git-LFS pointer, payload not
+    fetched).
+  - `data/df_phases.h5` — processed table with phase differences, locomotion parameters and
+    gait classification (also an LFS pointer).
+  - Analysis code: `calc_phases.py`, `classify_gait.py`, `Analysis.ipynb`.
+- `data/zenodo/` — Fujiki et al. 2026, *Spatial and temporal modulation of intra-limb
+  coordination in kinematic synergies during hindlimb split-belt treadmill walking in rats*
+  (Scientific Reports).
+  - `DatasetMotionCaputure/Rat{A..E}/Rat*_x{1.50,1.75,2.00}_{L,R}fast/*.csv` — 3D marker
+    trajectories at 500 Hz for IC, GT, KN, EA, MH (left/right), corrected knee positions.
+  - `DatasetStatisticalAnalysis/StatisticalDataTable.csv` — duty factor, double support
+    time, stride length, step length, and synergy contribution rates per cycle.
+  - `*TemporalSynergy{1,2}Table.csv` — 300-point temporal synergy components over phase
+    [0, 2π).
+  - `*SpatialSynergy{1,2}Table.csv` — four spatial components (pelvis, thigh, shank, foot).
+
+**Blocked:** the PI must say which parameters to compare and in what format. Candidate
+comparisons: duty factor, double support time, stride/step length, ankle angle range, or the
+temporal synergy shape. The model currently records joint angles and contacts, so duty
+factor and ankle kinematics are directly comparable; synergy comparison needs the model's
+pelvis/thigh/shank/foot angles.
+
+## 4. STDP restores the circuit after injury
+
+**PI intent:** show that STDP restores the circuit after injury. The main injury is
+disruption of the BS↔half-centre connection (reduce `P` or `W` depending on the NEST
+implementation). Find realistic literature values for this connection and run a restoration
+experiment.
+
+**Current implementation:** BS is a Poisson drive (45 generators × 60 Hz × 8 pA) onto RG.
+"Disrupting the BS↔half-centre connection" therefore means reducing the connection
+probability or weight of the BS→RG projection.
+
+**Open:** literature values for the intact and injured BS→CPG connection strength, the
+injury protocol (partial vs complete), the recovery criterion, and whether STDP alone is
+allowed to restore the rhythm or whether residual BS drive is required.
+
+## Known open issues (from bilateral validation)
+
+1. **Ankle saturation.** The decoded ankle command saturates at the 0.2–1.1 rad bounds
+   (bang-bang actuation). Need a smoother decode or rate limits.
+2. **L/R MN asymmetry.** Open-loop MN rates differ (~33 vs 26 Hz). The closed loop hides it,
+   but the asymmetry should be removed or explained.
+3. **Low RG rate.** RG fires at ~1.5 Hz, which forced the V-cell relay gain to 8. A higher
+   intrinsic RG rate would make the relay less extreme.
+4. **Temporary vs repo code.** The working bilateral harness lives in the temp directory
+   (`closed_loop_bilateral.py`, `bilateral_cpg2.py`, `plot_bilateral.py`,
+   `summarize_bilateral.py`). It must be ported into `run.py` / `generate_plots.py` and the
+   `model/` package so the repo is the single source of truth.
+5. **Stale skeleton.** `t2xcpg/` is an incomplete skeleton and `model/ia.py`, `model/ib.py`
+   are empty placeholders; consolidate or remove once the harness is ported.
