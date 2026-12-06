@@ -105,7 +105,7 @@ allowed to restore the rhythm or whether residual BS drive is required.
 | 1. Motor Cortex through BS | done | BS-200 kick (200 Hz, 60 ms on the leading flexor) matches or beats the DC start: corr -0.625/-0.621, 6/6 cycles, duty 0.353/0.376. |
 | 2. STDP port | done | CUT→RG-E and BS→RG-E/F plastic, per-target parrot relay keeps the BS Poisson statistics; 5 s gait unchanged, weights bounded (BS 8.0→8.1, CUT 30.0→30.6). |
 | 3. Rat comparisons | done | Four comparisons implemented and plotted with one consistent definition: duty 0.60/0.56 vs rat 0.66/0.68, speed 91/87 vs 102/99 mm/s, synergy 1 |r| ≈ 0.96. Cadence (0.68 vs 0.99 s) and ankle timing remain the gaps. |
-| 4. Injury restoration | in progress | 24 s at the reference rate recovers 13–22% only; 60 s demonstration protocol (`lambda_bs=0.01`, `Wmax_BS=9`, injury at 3 s) plus a static control are the delivered runs. |
+| 4. Injury restoration | done | `recovery60`: injured BS→RG restores from 10% to 0.99 (E) / 0.92 (F) of intact in 60 s; the injured side stops being silent and `corr_LR` returns to -0.47 (static control: 10%, silent 57%, -0.18). |
 
 Entry points: `python run.py ...` and `python generate_plots.py <run dir>`. See
 `2026-12-06-pi-tasks-design.md` §4.4–4.6, §5.4–5.5, §6.4–6.5 for the evidence.

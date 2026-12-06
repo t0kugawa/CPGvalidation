@@ -372,13 +372,41 @@ no restoration is possible. At `alpha=0.2` potentiation dominates, the intact si
 
 ### 6.5 Results
 
-`runs/pi/injury24` (reference rate, 24 s): L/R ratio after injury 0.107 → 0.216 (E) and
-0.099 → 0.131 (F); the gait does not recover — the injured side is silent ~60% of the time
-and the contralateral anti-phase correlation decays from -0.60 to -0.02 by 18–24 s.
+- `runs/pi/injury24` (reference rate, 24 s, old narrow ankle range): the injured side
+  recovers only to 22% (E) / 13% (F) of intact; the gait does not recover (injured side
+  silent ~60%, contralateral anti-phase correlation decays to -0.02).
+- `runs/pi/injury60` (lambda 0.01, alpha 0.95, 60 s): the **intact** side depresses from
+  8.0 to 5.6 pA because the reference depression/potentiation balance is unfavourable for
+  tonic Poisson BS; the injured/intact ratio stays at 0.10 and no restoration is possible.
+- **Delivered protocol** `runs/pi/recovery60` (lambda_bs 0.02, alpha_bs 0.2, Wmax_BS 9 pA,
+  injury at 3 s, 60 s):
 
-`runs/pi/injury60` (demonstration rate, 60 s) and `runs/pi/injury60_static` (no STDP
-control) are the delivered protocol; the recovery figure is produced by
-`generate_plots.py` from `weights_snap.csv` and `run.csv` alone.
+  | quantity | before injury | 60 s after injury |
+  |---|---|---|
+  | BS->RG-E injured (L) | 8.00 pA | 8.78 pA |
+  | BS->RG-F injured (L) | 8.00 pA | 8.17 pA |
+  | intact side (R, E/F) | 8.00 / 8.00 | 8.84 / 8.85 |
+  | injured / intact ratio (E, F) | 1.00 | **0.99 / 0.92** |
+  | silent fraction, injured side | 0.15 | 0.15 (static control 0.57) |
+  | bilateral correlation corr_LR (40-60 s) | -0.46 | -0.47 (static control -0.18) |
+
+  Both plastic projections cross the 90 % restoration line (E at ~45 s, F at ~55 s), the
+  injured side's motoneurons stop being silent, and the anti-phase bilateral correlation
+  returns. `runs/pi/injury60_static` is the no-STDP control: the weight stays at 10 %, the
+  injured side is silent 57 % of the time and `corr_LR` stays at -0.18.
+
+  The gait is not identical to the intact model: the per-side SOL/TA correlation reaches
+  -0.43 instead of -0.60 and the cycle is slower while the weights asymptote at 9 pA, i.e.
+  the restoration is functional, not perfect.
+
+- 15 s showcase (`runs/final15`, reference STDP, no injury): stable rhythm, 21/22 cycles,
+  `corr_L/R -0.51/-0.51`, `corr_LR -0.45`, ankle range 2.25 rad (L) / 1.30 rad (R). With
+  the wide ankle range the reference-rate STDP slightly depresses the BS weight
+  (8.0 → 7.84 pA in 15 s) and the per-side correlation decays from -0.61 to -0.42; the
+  static model remains the gait-quality reference.
+
+The recovery figure is produced by `generate_plots.py` (`report3_recovery.png`) from
+`weights_snap.csv` and `run.csv` alone.
 
 ## 7. Decisions (PI answers, 2026-12-06)
 
@@ -397,8 +425,8 @@ control) are the delivered protocol; the recovery figure is produced by
    STDP must potentiate it back to ≥ 90% of intact.
 6. **Task 4 — horizon and STDP parameters:** extend the simulated time; STDP is an
    abstract plasticity rule (real recovery takes weeks), so the parameters may be tuned to
-   demonstrate restoration. Static and STDP remain separate modes. Adopted:
-   `lambda_bs=0.01`, `Wmax_BS=9 pA`, 60 s protocol (see §6.4).
+   demonstrate restoration. Static and STDP remain separate modes. Adopted for the
+   protocol: `lambda_bs=0.02`, `alpha_bs=0.2`, `Wmax_BS=9 pA`, 60 s (see §6.4).
 
 ### 7.1 Deliverables
 
