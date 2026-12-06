@@ -10,6 +10,7 @@ module only provides the rat side of each comparison:
 """
 import glob
 import os
+from functools import lru_cache
 
 import numpy as np
 import pandas as pd
@@ -46,6 +47,14 @@ def _read_markers(path):
     return pd.read_csv(path)
 
 
+@lru_cache(maxsize=128)
+def read_marker_columns(path, side):
+    """Cached (MH_x, MH_z, GT_x, GT_z) arrays of one trial and side."""
+    cols = [f"MH_{side}_x", f"MH_{side}_z", f"GT_{side}_x", f"GT_{side}_z"]
+    df = pd.read_csv(path, usecols=cols)
+    return tuple(df[c].to_numpy(dtype=float) for c in cols)
+
+
 def segment_elevation_angles(df, side="L"):
     """Sagittal elevation angles (rad) of pelvis, thigh, shank and foot."""
     def seg(a, b):
@@ -72,6 +81,16 @@ def joint_angles(df, side="L"):
     }
 
 
+def tied_trial_paths(speed="x1p50", max_trials=None):
+    """Paths of the tied-belt trials used as the rat reference."""
+    pattern = os.path.join(ZENODO_DIR, "DatasetMotionCaputure", "*",
+                           f"*_{speed}_*fast", f"*_{speed}_*fast_T*.csv")
+    paths = sorted(glob.glob(pattern))
+    if not paths:
+        raise FileNotFoundError(f"no tied-belt trials matched {pattern}")
+    return paths if max_trials is None else paths[:max_trials]
+
+
 def representative_trial(side="L", speed="x1p50", fast_belt=None, max_trials=None):
     """Concatenated joint angles of tied-belt trials for one side.
 
@@ -79,16 +98,14 @@ def representative_trial(side="L", speed="x1p50", fast_belt=None, max_trials=Non
     and the trial tag ``T`` marks the tied-belt phase.  By default every tied
     trial of every rat is pooled.
     """
-    pattern = os.path.join(ZENODO_DIR, "DatasetMotionCaputure", "*",
-                           f"*_{speed}_*fast", f"*_{speed}_*fast_T*.csv")
-    paths = sorted(glob.glob(pattern))
+    paths = tied_trial_paths(speed=speed, max_trials=None)
     if fast_belt is not None:
         paths = [p for p in paths if f"_{fast_belt}fast" in os.path.basename(p)]
-    if not paths:
-        raise FileNotFoundError(f"no tied-belt trials matched {pattern}")
+    if max_trials is not None:
+        paths = paths[:max_trials]
     angles = {"hip": [], "knee": [], "ankle": []}
     foot_z = []
-    for path in (paths if max_trials is None else paths[:max_trials]):
+    for path in paths:
         df = _read_markers(path)
         ja = joint_angles(df, side)
         for key in angles:

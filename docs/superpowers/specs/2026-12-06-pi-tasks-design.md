@@ -224,52 +224,75 @@ synergy are derived from this table by `model/rat_fit.py` — the plots never re
 
 ### 5.4 Implementation (`model/rat_fit.py`, `model/rat_reference.py`)
 
-`model/rat_reference.py` reads the zenodo tables only: tied-belt locomotion targets, the
+`model/rat_reference.py` reads the zenodo data only: tied-belt locomotion targets, the
 per-cycle joint angles reconstructed from the IC/GT/KN/EA/MH markers of the 12 m/min tied
 trials, and the published temporal/spatial synergy components.
 
-`model/rat_fit.py` reads a run log (CSV or H5) and compares:
+`model/rat_fit.py` reads a run log (CSV or H5) and compares **the same quantities
+measured the same way on both sides**:
 
-- **Phase:** both sides are cut into cycles at stance onset. The model uses the logged
-  contact force (> 0.5 N, gaps under 150 ms bridged); the rat uses the metatarsal-head
-  marker crossing a low threshold (5-95 percentile based). This is the published
-  locomotor phase convention and removes the foot-lowest ambiguity (the rat's lowest
-  marker point is at push-off, the rig's is mid-stance).
-- **Segment elevations:** with every hinge about +y, the model's elevations are the
+- **Duty factor.** The published value (0.661 / 0.678, from footprints) is the ground
+  truth. On the marker side the stance threshold is calibrated once so that the marker
+  stance fraction equals the published duty (the calibrated threshold sits at
+  `p5 + 0.22–0.23 * (p95-p5)` of the metatarsal-head height). The *same* threshold
+  fraction is then applied to the model's `foot_z`. The raw contact-force fraction is
+  **not** used: the rig's foot skims the belt between pressure pulses, so force
+  underestimates stance (0.34 vs 0.56 kinematic).
+- **Stride.** Body-frame foot excursion per cycle: for the rat, `MH_x - GT_x` (metatarsal
+  head relative to the hip marker); for the model, `foot_x` (the pelvis is fixed). This
+  reproduces the published rat stride (101 mm measured vs 110 mm published) and is the
+  correct counterpart of the model's foot excursion. The published table value is not
+  used directly because it is a footprint definition on a moving belt.
+- **Cadence and speed.** Cycle period from the same cycle segmentation; implied speed =
+  stride / period. The model has no moving belt, so the foot excursion per cycle is its
+  "virtual" speed and this normalisation is the only fair comparison.
+- **Phase.** Both sides are cut into cycles at stance onset: the model uses the logged
+  contact force (> 0.5 N, gaps under 150 ms bridged), the rat uses the metatarsal-head
+  marker crossing the calibrated low threshold.
+- **Segment elevations.** With every hinge about +y, the model elevations are the
   negative cumulative joint angles (`pelvis = 0, thigh = -hip, shank = -hip-knee,
   foot = -hip-knee-ankle`); the model ankle in rat convention is `-ankle`.
-- **Synergy:** per-cycle PCA over the four elevation signals, temporal components
-  averaged after sign alignment; compared to the rat tables with a sign flip and a
-  circular shift allowed (both are arbitrary in PCA), reporting the best |r|.
-- **Duty / stride:** duty from the contact fraction (`t >= 0.5 s`), stride from the
-  foot_x peak-to-peak.
+- **Synergy.** Per-cycle PCA over the four elevation signals, temporal components averaged
+  after sign alignment; compared to the rat tables with a sign flip and a circular shift
+  allowed (both are arbitrary in PCA), reporting the best |r|.
 
-### 5.5 Results (5 s validation run, seed 3, BS-200 kick)
+### 5.5 Results (5 s validation, seed 3, BS-200 kick, ankle range -0.25..2.00 rad)
 
 | Metric | Model L / R | Rat L / R |
 |---|---|---|
-| duty factor | 0.353 / 0.376 | 0.661 / 0.678 |
-| stride length | 61.6 / 59.3 mm | 110.1 / 108.0 mm |
-| ankle waveform r (stance-aligned) | 0.32 / 0.17 | — |
-| ankle waveform best-shift \|r\| | 0.80 / 0.77 | — |
-| temporal synergy 1 \|r\| | 0.94 / 0.94 | — |
-| temporal synergy 2 \|r\| | 0.74 / 0.78 | — |
+| duty factor (kinematic, calibrated) | 0.596 / 0.556 | 0.661 / 0.678 |
+| stride, body frame | 63.8 / 59.7 mm | 101.1 / 98.6 mm (p10-p90 92-110) |
+| cycle period | 0.70 / 0.68 s | 0.99 s |
+| implied speed | 91 / 87 mm/s | 102 / 99 mm/s |
+| ankle waveform r (stance-aligned) | 0.38 / 0.16 | — |
+| ankle waveform best-shift \|r\| | 0.65 / 0.69 | — |
+| temporal synergy 1 \|r\| | 0.96 / 0.96 | — |
+| temporal synergy 2 \|r\| | 0.75 / 0.78 | — |
 | synergy 1/2 contribution | 0.96 / 0.04 | 0.89 / 0.11 |
 
 Findings:
 
-- **Temporal synergy shape matches the rat well** (synergy 1 |r| ≈ 0.94), and the model
-  is even more dominated by one synergy (0.96 vs 0.89), i.e. the intra-limb coordination
-  is qualitatively rat-like.
-- **The ankle waveform is a saturated square wave** (the joint runs into its 0.19/1.10
-  rad limits each cycle): the stance-aligned correlation is only 0.3, and the shape only
-  matches after a large phase shift. This is the known mechanical-limit/decoder issue
-  recorded in the main design doc §9, now quantified.
-- **Duty factor and stride length are far from the rat** (0.36 vs 0.66; 61 mm vs 110 mm):
-  the single-joint ankle CPG on the servoed rig produces a swing-dominated step. Fitting
-  this would change stance control, i.e. it is a conceptual change for the PI to approve.
+- **The earlier "nothing matches" was mostly a comparison artefact.** Two definitions were
+  wrong: duty was compared as contact force (model) against footprints (rat), and stride
+  was compared as peak-to-peak foot travel (model) against the published footprint stride.
+  With one calibrated kinematic duty rule and a body-frame stride, the model sits at 90 %
+  of the rat duty and 90 % of its speed.
+- **Cadence is the remaining difference:** the model takes shorter, faster steps
+  (0.68 s vs 0.99 s), so its stride is ~60 % of the rat's at the same speed.
+- **Temporal synergy matches** (|r| ≈ 0.96 for synergy 1); the model is even more
+  dominated by one synergy (0.96 vs 0.89).
+- **Ankle waveform:** after widening the joint range the model's ankle excursion is
+  2.26 rad (rat 2.2 rad) instead of a clipped square wave; the stance-aligned correlation
+  is still modest (0.16–0.38), so the ankle *timing* within the cycle remains the weakest
+  CPG output.
+- **Duty/stride are rig-reference properties, not CPG outputs:** in this rig the hip and
+  knee are servoed to a fixed procedural trajectory and only the ankle is CPG-driven, so
+  the step length and duty are set by that reference. The cadence difference can only be
+  changed by the reference trajectory or by closing the loop on the hip/knee, which is a
+  conceptual change for the PI.
 
-Plots: `runs/validation/plots/task3_*.png`; numbers: `runs/validation/plots/task3_summary.txt`.
+Plots: `runs/range_wide/plots/task3_*.png`; numbers:
+`runs/range_wide/plots/task3_summary.txt`.
 
 ## 6. Task 4 — STDP restores the circuit after injury
 

@@ -57,18 +57,19 @@ def plot_diagnostics(run, path):
 
 
 def plot_duty_factor(result, path):
-    targets = R.locomotion_targets()
-    fig, ax = plt.subplots(figsize=(5, 4))
+    fig, ax = plt.subplots(figsize=(5.5, 4))
     x = np.arange(len(SIDES))
-    rat = [targets["duty_factor"][s] for s in SIDES]
-    rat_sd = [targets["duty_factor"][f"sd_{s}"] for s in SIDES]
-    model = [result["duty_factor"][s]["model"] for s in SIDES]
-    ax.bar(x - 0.2, rat, 0.4, yerr=rat_sd, capsize=4, label="rat (tied belt)")
-    ax.bar(x + 0.2, model, 0.4, label="model")
+    rat = [result["duty"][s]["rat"] for s in SIDES]
+    rat_marker = [result["duty"][s]["rat_marker"] for s in SIDES]
+    model = [result["duty"][s]["model"] for s in SIDES]
+    ax.bar(x - 0.2, rat, 0.4, label="rat (published, footprints)")
+    ax.bar(x + 0.2, model, 0.4, label="model (kinematic)")
+    ax.scatter(x - 0.2, rat_marker, marker="_", s=400, color="k",
+               label="rat markers at the same threshold")
     ax.set_xticks(x, [f"{s} side" for s in SIDES])
     ax.set_ylabel("duty factor")
-    ax.set_title("Duty factor: model vs rat")
-    ax.legend()
+    ax.set_title("Duty factor, same kinematic definition")
+    ax.legend(fontsize=8)
     ax.grid(axis="y", alpha=0.3)
     _save(fig, path)
 
@@ -80,14 +81,37 @@ def plot_duty_stride(result, path):
     for side, tag in (("L", "LH"), ("R", "RH")):
         ax.scatter(stats[f"{tag}_duty_factor"], stats[f"{tag}_stride_length"],
                    s=10, alpha=0.35, label=f"rat {side} cycles")
-        ax.scatter(result["duty_factor"][side]["model"],
-                   result["stride_mm"][side]["model"], marker="*", s=220,
+        ax.scatter(result["duty"][side]["model"],
+                   result["stride"][side]["model"], marker="*", s=220,
                    edgecolor="k", label=f"model {side}")
-    ax.set_xlabel("duty factor")
-    ax.set_ylabel("stride length (mm)")
+    ax.set_xlabel("duty factor (published footprints)")
+    ax.set_ylabel("stride length (mm, body frame)")
     ax.set_title("Duty factor vs stride length")
     ax.legend(fontsize=8)
     ax.grid(alpha=0.3)
+    _save(fig, path)
+
+
+def plot_speed(result, path):
+    fig, axes = plt.subplots(1, 2, figsize=(9, 4))
+    x = np.arange(len(SIDES))
+    period_model = [result["cadence"][s]["model"] for s in SIDES]
+    period_rat = [result["cadence"][s]["rat"] for s in SIDES]
+    axes[0].bar(x - 0.2, period_rat, 0.4, label="rat")
+    axes[0].bar(x + 0.2, period_model, 0.4, label="model")
+    axes[0].set_xticks(x, [f"{s}" for s in SIDES])
+    axes[0].set_ylabel("cycle period (s)")
+    axes[0].set_title("Cadence")
+    speed_model = [result["speed"][s]["model"] for s in SIDES]
+    speed_rat = [result["speed"][s]["rat"] for s in SIDES]
+    axes[1].bar(x - 0.2, speed_rat, 0.4, label="rat")
+    axes[1].bar(x + 0.2, speed_model, 0.4, label="model")
+    axes[1].set_xticks(x, [f"{s}" for s in SIDES])
+    axes[1].set_ylabel("stride / period (mm/s)")
+    axes[1].set_title("Implied speed")
+    for ax in axes:
+        ax.legend(fontsize=8)
+        ax.grid(axis="y", alpha=0.3)
     _save(fig, path)
 
 
@@ -204,13 +228,19 @@ def plot_injury(log, path):
 def summarise(result):
     lines = []
     for s in SIDES:
-        d = result["duty_factor"][s]
-        st = result["stride_mm"][s]
+        d = result["duty"][s]
+        st = result["stride"][s]
+        cad = result["cadence"][s]
+        sp = result["speed"][s]
         a = result["ankle"][s]
         syn = result["synergy"][s]
         lines.append(
-            f"{s}: duty {d['model']:.3f} (rat {d['rat']:.3f}+-{d['rat_sd']:.3f})  "
-            f"stride {st['model']:.1f} mm (rat {st['rat']:.1f}+-{st['rat_sd']:.1f})  "
+            f"{s}: duty {d['model']:.3f} (rat {d['rat']:.3f}, mark.thr "
+            f"{d['rat_marker']:.3f}, frac {d['fraction']:.2f})  "
+            f"stride {st['model']:.1f} mm (rat {st['rat']:.1f} "
+            f"[{st['rat_p10']:.1f}-{st['rat_p90']:.1f}])  "
+            f"period {cad['model']:.2f} s (rat {cad['rat']:.2f})  "
+            f"speed {sp['model']:.0f} mm/s (rat {sp['rat']:.0f})  "
             f"ankle r(stance) {a['corr_zero_shift']:.2f} |r|best {abs(a['corr']):.2f}  "
             f"syn1 |r| {abs(syn['matches'][0]['corr']):.2f} syn2 |r| "
             f"{abs(syn['matches'][1]['corr']):.2f}")
@@ -240,6 +270,7 @@ def main(argv=None):
     plot_diagnostics(run, os.path.join(out, "diagnostics.png"))
     plot_duty_factor(result, os.path.join(out, "task3_duty_factor.png"))
     plot_duty_stride(result, os.path.join(out, "task3_duty_stride.png"))
+    plot_speed(result, os.path.join(out, "task3_cadence_speed.png"))
     plot_ankle(result, os.path.join(out, "task3_ankle_waveform.png"))
     plot_synergy(result, os.path.join(out, "task3_synergy.png"))
     plot_weights(log, os.path.join(out, "stdp_weights.png"))

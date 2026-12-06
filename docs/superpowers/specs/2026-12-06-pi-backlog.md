@@ -86,9 +86,9 @@ allowed to restore the rhythm or whether residual BS drive is required.
 
 ## Known open issues (from bilateral validation)
 
-1. **Ankle saturation.** The decoded ankle command saturates at the 0.2–1.1 rad bounds
-   (bang-bang actuation). Need a smoother decode or rate limits. Quantified by the task-3
-   ankle waveform comparison (stance-aligned r ≈ 0.3).
+1. **Ankle saturation.** Resolved by widening the joint range to `[-0.25, 2.00]` rad
+   (D24): the model ankle now moves 2.26 rad (rat 2.2) instead of clipping. The remaining
+   issue is the *timing* of the ankle within the cycle (stance-aligned r 0.16-0.38).
 2. **L/R MN asymmetry.** Open-loop MN rates differ (~33 vs 26 Hz). The closed loop hides it,
    but the asymmetry should be removed or explained.
 3. **Low RG rate.** RG fires at ~1.5 Hz, which forced the V-cell relay gain to 8. A higher
@@ -104,7 +104,7 @@ allowed to restore the rhythm or whether residual BS drive is required.
 |---|---|---|
 | 1. Motor Cortex through BS | done | BS-200 kick (200 Hz, 60 ms on the leading flexor) matches or beats the DC start: corr -0.625/-0.621, 6/6 cycles, duty 0.353/0.376. |
 | 2. STDP port | done | CUT→RG-E and BS→RG-E/F plastic, per-target parrot relay keeps the BS Poisson statistics; 5 s gait unchanged, weights bounded (BS 8.0→8.1, CUT 30.0→30.6). |
-| 3. Rat comparisons | done | Four comparisons implemented and plotted; synergy 1 |r| ≈ 0.94, ankle waveform is a saturated square wave, duty 0.36 vs 0.66 and stride 61 vs 110 mm. |
+| 3. Rat comparisons | done | Four comparisons implemented and plotted with one consistent definition: duty 0.60/0.56 vs rat 0.66/0.68, speed 91/87 vs 102/99 mm/s, synergy 1 |r| ≈ 0.96. Cadence (0.68 vs 0.99 s) and ankle timing remain the gaps. |
 | 4. Injury restoration | in progress | 24 s at the reference rate recovers 13–22% only; 60 s demonstration protocol (`lambda_bs=0.01`, `Wmax_BS=9`, injury at 3 s) plus a static control are the delivered runs. |
 
 Entry points: `python run.py ...` and `python generate_plots.py <run dir>`. See

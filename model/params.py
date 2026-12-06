@@ -34,8 +34,8 @@ PARAMS = {
     "render_height_px": 1080,                   # [px] render height
     "treadmill_penetration_m": 0.0035,          # [m] belt above foot rest (3.5mm ensures bilateral contact)
     "contact_z_eps_m": 0.003,                   # [m] retired contact gate
-    "ankle_range_lo_rad": 0.19,                 # [rad] ankle stop, lower
-    "ankle_range_hi_rad": 1.10,                 # [rad] ankle stop, upper
+    "ankle_range_lo_rad": -0.25,                 # [rad] ankle stop, lower (rat min -0.20)
+    "ankle_range_hi_rad": 2.00,                  # [rad] ankle stop, upper (rat max 1.99)
     "default_pose_hip_rad": -0.2,               # [rad] reset hip angle
     "default_pose_knee_rad": 0.6,               # [rad] reset knee angle
     "default_pose_ankle_rad": 0.3,              # [rad] reset ankle angle

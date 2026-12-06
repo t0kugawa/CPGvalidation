@@ -49,22 +49,12 @@ class Leg:
         self.j_ankle_m = {s: self._jid(f"ankle_m_{s}") for s in SIDES}
         self.j_toe_m = {s: self._jid(f"toe_m_jnt_{s}") for s in SIDES}
 
-        self.j_hip_ref = {s: self._jid(f"hip_ref_{s}") for s in SIDES}
-        self.j_knee_ref = {s: self._jid(f"knee_ref_{s}") for s in SIDES}
-        self.j_ankle_ref = {s: self._jid(f"ankle_ref_{s}") for s in SIDES}
-        self.j_toe_ref = {s: self._jid(f"toe_ref_jnt_{s}") for s in SIDES}
-
         self.act_sol_m = {s: self._aid(f"sol_m_{s}") for s in SIDES}
         self.act_ta_m = {s: self._aid(f"ta_m_{s}") for s in SIDES}
 
         self.act_hip_m = {s: self._aid(f"hip_m_ctrl_{s}") for s in SIDES}
         self.act_knee_m = {s: self._aid(f"knee_m_ctrl_{s}") for s in SIDES}
         self.act_toe_m = {s: self._aid(f"toe_m_ctrl_{s}") for s in SIDES}
-
-        self.act_hip_ref = {s: self._aid(f"hip_ref_ctrl_{s}") for s in SIDES}
-        self.act_knee_ref = {s: self._aid(f"knee_ref_ctrl_{s}") for s in SIDES}
-        self.act_ankle_ref = {s: self._aid(f"ankle_ref_ctrl_{s}") for s in SIDES}
-        self.act_toe_ref = {s: self._aid(f"toe_ref_ctrl_{s}") for s in SIDES}
 
         self.ten_sol = {s: self._tid(f"sol_tendon_m_{s}") for s in SIDES}
         self.ten_ta = {s: self._tid(f"ta_tendon_m_{s}") for s in SIDES}
@@ -76,32 +66,9 @@ class Leg:
             for s in SIDES
         }
 
-        # Treadmill + target-limb foot geoms (used to level the plane).
+        # Treadmill (leveled on the controlled feet).
         self.treadmill_gid = self._gid("treadmill")
-        self.ref_foot_geoms = {
-            s: [self._gid(f"foot_ref_geom_{s}"), self._gid(f"toe_ref_geom_{s}")]
-            for s in SIDES
-        }
-        self.ref_foot_bodies = {
-            s: [mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, n)
-                for n in (f"foot_ref_{s}", f"toe_ref_{s}")]
-            for s in SIDES
-        }
-
-        # Target-limb mocap bases: the hip (pelvis_ref_*) is placed each frame at
-        # the dataset's GT position, so the target limb reproduces the trial.
-        # TODO(option-B): a future version may instead place an independent mocap
-        # body at EVERY marker (IC/GT/KN/EA/MH) to reproduce the recorded points
-        # exactly, rather than the articulated rigid-bone chain (approach A).
-        self.ref_pelvis = {
-            s: mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, f"pelvis_ref_{s}")
-            for s in SIDES
-        }
-        self.ref_mocap = {s: int(self.model.body_mocapid[self.ref_pelvis[s]]) for s in SIDES}
-        self.ref_base_y = {s: float(self.model.body_pos[self.ref_pelvis[s], 1]) for s in SIDES}
-        # Controlled-limb mocap bases: the model hip also tracks the dataset GT so
-        # both limbs live in the dataset frame (non-ankle joints already follow the
-        # target trajectory per spec D9), keeping their feet at comparable heights.
+        # Controlled-limb mocap bases.
         self.model_pelvis = {
             s: mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, f"pelvis_m_{s}")
             for s in SIDES
@@ -261,11 +228,6 @@ class Leg:
         _, forces = self._contact_points(self.foot_bodies[side])
         return float(np.sum(forces))
 
-    def _contact_force_ref(self, side: str) -> float:
-        """Total normal contact force (N) on the TARGET foot/toe bodies of one leg."""
-        _, forces = self._contact_points(self.ref_foot_bodies[side])
-        return float(np.sum(forces))
-
     def _contact_force_i(self, i: int) -> float:
         f = np.zeros(6, dtype=np.float64)
         mujoco.mj_contactForce(self.model, self.data, i, f)
@@ -329,15 +291,12 @@ class Leg:
                 (self.j_hip_m[s], p["hip"]),
                 (self.j_knee_m[s], p["knee"]),
                 (self.j_ankle_m[s], p["ankle"]),
-                (self.j_hip_ref[s], p["hip"]),
-                (self.j_knee_ref[s], p["knee"]),
-                (self.j_ankle_ref[s], p["ankle"]),
             ):
                 self.data.qpos[self.model.jnt_qposadr[jid]] = float(val)
         if hip_pos is not None:
             for s in SIDES:
                 if s in hip_pos:
-                    self.set_target_hip_position(s, float(hip_pos[s][0]), float(hip_pos[s][1]))
+                    self.set_hip_position(s, float(hip_pos[s][0]), float(hip_pos[s][1]))
 
         mujoco.mj_forward(self.model, self.data)
         # `_level_treadmill` calls mj_setConst, which resets data (incl. qpos) to
@@ -350,19 +309,14 @@ class Leg:
         # Re-apply after moving the plane so contacts start settled.
         mujoco.mj_forward(self.model, self.data)
 
-    def set_target_hip_position(self, side: str, x_m: float, z_m: float):
-        """
-        Places both limbs' hip bases at (x, z) in world (each keeps its own
-        lateral offset): the target limb's mocap base reproduces the dataset GT,
-        and the controlled limb's base follows it so the two limbs share a frame.
-        """
-        for mocap_id, base_y in ((self.ref_mocap[side], self.ref_base_y[side]),
-                                 (self.model_mocap[side], self.model_base_y[side])):
-            if mocap_id < 0:
-                continue
-            self.data.mocap_pos[mocap_id, 0] = float(x_m)
-            self.data.mocap_pos[mocap_id, 1] = base_y
-            self.data.mocap_pos[mocap_id, 2] = float(z_m)
+    def set_hip_position(self, side: str, x_m: float, z_m: float):
+        """Places the controlled limb's mocap hip base at (x, z) in world."""
+        mocap_id = self.model_mocap[side]
+        if mocap_id < 0:
+            return
+        self.data.mocap_pos[mocap_id, 0] = float(x_m)
+        self.data.mocap_pos[mocap_id, 1] = self.model_base_y[side]
+        self.data.mocap_pos[mocap_id, 2] = float(z_m)
 
     def set_treadmill_height(self, z_m: float):
         """Places the belt surface at an explicit world height (m)."""
@@ -379,9 +333,8 @@ class Leg:
         """
         lo, hi = float(lo), float(hi)
         for s in SIDES:
-            for jid in (self.j_ankle_m[s], self.j_ankle_ref[s]):
+            for jid in (self.j_ankle_m[s],):
                 self.model.jnt_range[jid] = (lo, hi)
-            self.model.actuator_ctrlrange[self.act_ankle_ref[s]] = (lo, hi)
 
     def _apply_belt(self, z_m: float):
         self.belt_z = float(z_m)
@@ -390,18 +343,12 @@ class Leg:
 
     def _level_treadmill(self):
         """
-        Places the treadmill plane so the limbs' feet rest on the belt: at the
-        lowest surface point of the CONTROLLED limbs' feet plus a small
-        penetration (`TREADMILL_PENETRATION_M`), so a resting contact (and thus a
-        stance phase) is actually generated. A positive gap would suppress contact
-        entirely. Returns the plane height used. If an explicit belt height was set
-        with `set_treadmill_height`, that value is used instead.
-
-        The controlled foot is the one that must touch: it is the only limb with
-        collision geoms (the target limb is a non-colliding kinematic mirror) and
-        the only one whose CUT contact feeds the CPG. The controlled foot's lowest
-        surface also sits slightly above the target foot's over the cycle, so
-        levelling on the target foot leaves the controlled foot in permanent air.
+        Places the treadmill plane so the controlled feet rest on the belt: at
+        the lowest surface point of both feet plus a small penetration
+        (`TREADMILL_PENETRATION_M`), so a resting contact (and thus a stance
+        phase) is actually generated. A positive gap would suppress contact
+        entirely. Returns the plane height used. If an explicit belt height was
+        set with `set_treadmill_height`, that value is used instead.
         """
         if self._belt_override is not None:
             self._apply_belt(self._belt_override)
@@ -414,38 +361,13 @@ class Leg:
         self._apply_belt(lo + TREADMILL_PENETRATION_M)
         return self.belt_z
 
-    def target_foot_lowest_percentile(self, hip_x, hip_z, hip, knee, ankle,
-                                      percentile: float = PARAMS["target_foot_percentile"]) -> float:
+    def set_limb_lengths(self, side: str, thigh: float, shank: float, foot: float):
         """
-        Sweeps the target limb through the trial's hip/joint trajectory using
-        forward kinematics only (no dynamics, no contact) and returns the given
-        percentile of its foot's lowest surface height (m). This is the
-        model-derived alternative to placing the belt at the dataset's ground.
-        `hip_x`/`hip_z`/`hip`/`knee`/`ankle` map side -> per-frame array.
+        Rescales the controlled limb's segments to the given sagittal segment
+        lengths (m) while preserving the rest directions (used when the rig is
+        scaled to a dataset trial).
         """
-        lows = []
-        for s in SIDES:
-            hip_adr = self.model.jnt_qposadr[self.j_hip_ref[s]]
-            knee_adr = self.model.jnt_qposadr[self.j_knee_ref[s]]
-            ankle_adr = self.model.jnt_qposadr[self.j_ankle_ref[s]]
-            for i in range(len(np.asarray(ankle[s]))):
-                self.data.qpos[hip_adr] = float(hip[s][i])
-                self.data.qpos[knee_adr] = float(knee[s][i])
-                self.data.qpos[ankle_adr] = float(ankle[s][i])
-                self.set_target_hip_position(s, float(hip_x[s][i]), float(hip_z[s][i]))
-                mujoco.mj_kinematics(self.model, self.data)
-                lows.append(self._foot_lowest_z(self.ref_foot_geoms[s]))
-        if not lows:
-            return float(self.model.geom_pos[self.treadmill_gid, 2])
-        return float(np.percentile(np.asarray(lows), percentile))
-
-    def set_limb_lengths(self, prefix: str, side: str, thigh: float,
-                         shank: float, foot: float):
-        """
-        Rescales one rig limb (`prefix` "m" controlled / "ref" target) to the
-        given sagittal segment lengths (m) while preserving the rest directions,
-        so the output limb matches the target's scale (approach A).
-        """
+        prefix = "m"
         kids = ((f"shank_{prefix}_{side}", thigh), (f"foot_{prefix}_{side}", shank),
                 (f"toe_{prefix}_{side}", foot))
         ratios = {}
@@ -525,23 +447,11 @@ class Leg:
             self.data.ctrl[self.act_toe_m[s]] = 0.0
             self._applied_muscles[s] = (e, f)
 
-    def step(self, cpg_output: CPGOutput,
-             target_ankle_L: float | None = None,
-             target_ankle_R: float | None = None,
-             target_hip_L: float | None = None,
-             target_knee_L: float | None = None,
-             target_hip_R: float | None = None,
-             target_knee_R: float | None = None,
-             target_hipx_L: float | None = None,
-             target_hipz_L: float | None = None,
-             target_hipx_R: float | None = None,
-             target_hipz_R: float | None = None) -> CPGInput:
+    def step(self, cpg_output: CPGOutput) -> CPGInput:
         """
-        Applies muscle drives, servos non-ankle joints to the target trajectory,
-        steps physics for dt_ms, and populates CPGInput for both controlled legs.
-        Hip/knee targets default to the procedural reference when not supplied.
-        When `target_hipx_*`/`target_hipz_*` are supplied, the target limb's mocap
-        base tracks the dataset GT position (approach A).
+        Applies muscle drives, servos the non-ankle joints to the procedural
+        reference trajectory, steps physics for ``dt_ms``, and populates
+        ``CPGInput`` for both controlled legs.
         """
         self.contract_muscles(cpg_output)
         
@@ -586,31 +496,13 @@ class Leg:
         ref = {s: self.get_reference_kinematics(
             t_s, 0.0 if s == "L" else PARAMS["reference_right_phase_rad"])
             for s in SIDES}
-        target_hip = {"L": target_hip_L, "R": target_hip_R}
-        target_knee = {"L": target_knee_L, "R": target_knee_R}
-        target_ankle = {"L": target_ankle_L, "R": target_ankle_R}
-        target_hipx = {"L": target_hipx_L, "R": target_hipx_R}
-        target_hipz = {"L": target_hipz_L, "R": target_hipz_R}
 
         for s in SIDES:
-            hip_ref, knee_ref, ankle_ref = ref[s]
-            hip_s = hip_ref if target_hip[s] is None else float(target_hip[s])
-            knee_s = knee_ref if target_knee[s] is None else float(target_knee[s])
-            ankle_s = ankle_ref if target_ankle[s] is None else float(target_ankle[s])
+            hip_ref, knee_ref, _ = ref[s]
 
-            # Target limb base tracks the dataset GT (approach A).
-            if target_hipx[s] is not None and target_hipz[s] is not None:
-                self.set_target_hip_position(s, target_hipx[s], target_hipz[s])
-
-            # Controlled limb: non-ankle joints servoed to the target limb's pose.
-            self.data.ctrl[self.act_hip_m[s]] = hip_s
-            self.data.ctrl[self.act_knee_m[s]] = knee_s
-
-            # Target limb: all three joints follow the reference trajectory.
-            self.data.ctrl[self.act_hip_ref[s]] = hip_s
-            self.data.ctrl[self.act_knee_ref[s]] = knee_s
-            self.data.ctrl[self.act_ankle_ref[s]] = ankle_s
-            self.data.ctrl[self.act_toe_ref[s]] = 0.0
+            # Controlled limb: non-ankle joints servoed to the reference pose.
+            self.data.ctrl[self.act_hip_m[s]] = hip_ref
+            self.data.ctrl[self.act_knee_m[s]] = knee_ref
 
         n_substeps = max(1, int(round((self.dt_ms / 1000.0) / self.physics_dt)))
         for _ in range(n_substeps):
@@ -628,11 +520,6 @@ class Leg:
             phase = cp_phase[s]
 
             foot_x_m, foot_z_m = self._foot_lowest(self.model_foot_geoms[s])
-            foot_z_ref = self._foot_lowest_z(self.ref_foot_geoms[s])
-            _, ref_forces = self._contact_points(self.ref_foot_bodies[s])
-            ref_contact = float(np.sum(ref_forces)) > 0.0
-            phase_ref = "stance" if ref_contact else "swing"
-            contact_ref = 1.0 if ref_contact else 0.0
 
             sol_len = float(self.data.ten_length[self.ten_sol[s]])
             sol_vel = float(self.data.ten_velocity[self.ten_sol[s]])
@@ -655,11 +542,8 @@ class Leg:
             ib_rate_f = self.ib_ta[s].get_ib_hz(ta_force, ta_act)
 
             q_ankle_m = float(self.data.qpos[self.model.jnt_qposadr[self.j_ankle_m[s]]])
-            q_ankle_ref = float(self.data.qpos[self.model.jnt_qposadr[self.j_ankle_ref[s]]])
             q_knee_m = float(self.data.qpos[self.model.jnt_qposadr[self.j_knee_m[s]]])
             q_hip_m = float(self.data.qpos[self.model.jnt_qposadr[self.j_hip_m[s]]])
-            q_knee_ref = float(self.data.qpos[self.model.jnt_qposadr[self.j_knee_ref[s]]])
-            q_hip_ref = float(self.data.qpos[self.model.jnt_qposadr[self.j_hip_ref[s]]])
             v_ankle_m = float(self.data.qvel[self.model.jnt_dofadr[self.j_ankle_m[s]]])
             v_knee_m = float(self.data.qvel[self.model.jnt_dofadr[self.j_knee_m[s]]])
             v_hip_m = float(self.data.qvel[self.model.jnt_dofadr[self.j_hip_m[s]]])
@@ -667,18 +551,17 @@ class Leg:
             sensory[s] = dict(
                 cut=cut_hz, cut_sites=cut["rates"],
                 cut_active=cut["active"],
-                phase=phase, phase_ref=phase_ref,
-                contact=total_contact_force, contact_ref=contact_ref,
-                foot_x_m=foot_x_m, foot_z_m=foot_z_m, foot_z_ref=foot_z_ref,
+                phase=phase,
+                contact=total_contact_force,
+                foot_x_m=foot_x_m, foot_z_m=foot_z_m,
                 sol_len=sol_len, sol_vel=sol_vel, ta_len=ta_len, ta_vel=ta_vel,
                 ia_rate_e=ia_rate_e, ia_rate_f=ia_rate_f,
                 sol_force=sol_force, ta_force=ta_force,
                 sol_act=sol_act, ta_act=ta_act,
                 ib_rate_e=ib_rate_e, ib_rate_f=ib_rate_f,
                 emg_e=emg_e, emg_f=emg_f,
-                q_ankle_m=q_ankle_m, q_ankle_ref=q_ankle_ref,
+                q_ankle_m=q_ankle_m,
                 q_knee_m=q_knee_m, q_hip_m=q_hip_m,
-                q_knee_ref=q_knee_ref, q_hip_ref=q_hip_ref,
                 v_ankle_m=v_ankle_m, v_knee_m=v_knee_m, v_hip_m=v_hip_m,
             )
 
@@ -702,7 +585,6 @@ class Leg:
             emg_E_L=L["emg_e"], emg_F_L=L["emg_f"],
             emg_E_R=R["emg_e"], emg_F_R=R["emg_f"],
             phase_L=L["phase"], phase_R=R["phase"],
-            phase_ref_L=L["phase_ref"], phase_ref_R=R["phase_ref"],
             phase_period_L=self._cycle_period_ms["L"] / 1000.0,
             phase_period_R=self._cycle_period_ms["R"] / 1000.0,
             phase_confidence_L=self._phase_confidence["L"],
@@ -710,16 +592,12 @@ class Leg:
             phase_clock_L=phase_clock["L"],
             phase_clock_R=phase_clock["R"],
             contact_m_L=L["contact"], contact_m_R=R["contact"],
-            contact_ref_L=L["contact_ref"], contact_ref_R=R["contact_ref"],
             foot_x_m_L=L["foot_x_m"], foot_x_m_R=R["foot_x_m"],
             foot_z_m_L=L["foot_z_m"], foot_z_m_R=R["foot_z_m"],
-            foot_z_ref_L=L["foot_z_ref"], foot_z_ref_R=R["foot_z_ref"],
-            ankle_angle_m_L=L["q_ankle_m"], ankle_angle_ref_L=L["q_ankle_ref"],
+            ankle_angle_m_L=L["q_ankle_m"],
             knee_angle_m_L=L["q_knee_m"], hip_angle_m_L=L["q_hip_m"],
-            ankle_angle_m_R=R["q_ankle_m"], ankle_angle_ref_R=R["q_ankle_ref"],
+            ankle_angle_m_R=R["q_ankle_m"],
             knee_angle_m_R=R["q_knee_m"], hip_angle_m_R=R["q_hip_m"],
-            knee_angle_ref_L=L["q_knee_ref"], hip_angle_ref_L=L["q_hip_ref"],
-            knee_angle_ref_R=R["q_knee_ref"], hip_angle_ref_R=R["q_hip_ref"],
             ankle_vel_m_L=L["v_ankle_m"], knee_vel_m_L=L["v_knee_m"],
             hip_vel_m_L=L["v_hip_m"],
             ankle_vel_m_R=R["v_ankle_m"], knee_vel_m_R=R["v_knee_m"],

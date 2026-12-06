@@ -56,12 +56,16 @@ Out of scope for now:
 
 ## 4. System context (Plan A)
 
-- The **target limb** follows the recorded mocap trajectory.
-- The **controlled limb** has hip and knee servoed to the same target trajectory.
+- The **controlled limb** has hip and knee servoed to a procedural reference trajectory.
 - **Both controlled ankles** are driven by the CPG (SOL/TA only).
 - CUT, Ia and Ib are taken from **both controlled legs**.
 - Left/right alternation is a network property (commissural coupling is a later circuit);
   the initial core is validated per side and then coupled.
+- The physical **target limb was removed from the scene**: it did not feed any signal
+  back into the CPG, stood on the same belt with different segment lengths, and its feet
+  collided with the treadmill. The rat comparison now uses the marker data directly
+  (`model/rat_reference.py`). If a dataset-driven phantom is ever needed, it must live in
+  a separate space with its own ground (design decision, PI 2026-12-06).
 
 ## 5. Neuron model and presets
 
@@ -449,7 +453,7 @@ mechanical limits (the separate drive/decoder issue already noted).
 
 | # | Decision | Rationale |
 |---|---|---|
-| D1 | Plan A: mocap target limb; controlled-limb hip/knee servoed; both ankles CPG-driven. | Keeps the task minimal and the afferents meaningful. |
+| D1 | Plan A: controlled-limb hip/knee servoed to a procedural reference; both ankles CPG-driven. | Keeps the task minimal and the afferents meaningful. The physical target limb was later removed (it was unused and collided with the belt). |
 | D2 | All non-Poisson neurons are Izhikevich. | PI requirement. |
 | D3 | BS is Poisson, not a regular clock. | "No timers"; tonic stochastic command. |
 | D4 | RG `a=0.002, d=100`. | Only this produces the 1.5 Hz adaptation-driven rhythm. |
@@ -472,6 +476,8 @@ mechanical limits (the separate drive/decoder issue already noted).
 | D21 | V-cell relay uses `gain=8` on the old `memcpg` reference weights. | At the 1.5 Hz RG rate the old scale is silent; gain 16 saturates `In1` and weakens anti-phase. |
 | D22 | Bilateral start is anti-phase: `RG-F_L +500 pA` and `RG-E_R +500 pA`, 60 ms. | In-phase and anti-phase are both stable; the network must be initialised in the desired one. |
 | D23 | Renshaw strength `r=0.5` (`MN→R 1.5 pA`, `R⊣MN -2.0 pA`, `p=0.50`). | Best anti-phase correlation with mild MN suppression and `R` at ~49 Hz. |
+| D24 | Ankle joint range widened from `[0.19, 1.10]` to `[-0.25, 2.00]` rad. | The old stop clipped 53-79 % of the rat marker-derived ankle trajectory (raw -0.20..1.99 rad). The 5 s validation keeps the gait (corr -0.63/-0.65, 6/6 cycles, `corr_LR` -0.54) and the ankle excursion grows to 2.26 rad. |
+| D25 | The physical target limb is removed from the scene; the rat reference comes from marker data (`model/rat_reference.py`). | The target fed no signal back to the CPG, used different segment lengths on the same belt, and its feet collided with the treadmill. A phantom, if needed later, must live in a separate space with its own ground. |
 
 ## 12. Open questions
 

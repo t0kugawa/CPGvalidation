@@ -134,10 +134,69 @@ def contact_duty(run, side, t0_ms=500.0):
     return float(np.mean(contact))
 
 
+def kinematic_duty(foot_z_mm, frac):
+    """Stance fraction with the foot below ``p5 + frac*(p95-p5)``."""
+    z = np.asarray(foot_z_mm, dtype=float)
+    lo, hi = np.percentile(z, [5, 95])
+    return float(np.mean(z < lo + float(frac) * (hi - lo)))
+
+
 def stride_mm(run, side, t0_ms=500.0):
     mask = run["t_ms"].to_numpy() >= t0_ms
     x = run[f"foot_x_{side}"].to_numpy()[mask]
     return float(np.ptp(x) * 1000.0)
+
+
+def rat_cycle_stats(side, max_trials=None):
+    """Reference values measured from the data the same way as the model.
+
+    Cycles are cut at foot-height minima, the stride is the metatarsal-head
+    excursion in the body frame (MH minus the GT hip) per cycle, and the duty
+    threshold fraction is calibrated so the marker-based stance fraction equals
+    the published tied-belt duty factor.
+    """
+    exc, periods, zs = [], [], []
+    for path in R.tied_trial_paths(max_trials=max_trials):
+        mh_x, mh_z, gt_x, _ = R.read_marker_columns(path, side)
+        body = mh_x - gt_x
+        edges = rat_cycle_edges(mh_z)
+        for a, b in zip(edges[:-1], edges[1:]):
+            if b - a < 10:
+                continue
+            exc.append(np.ptp(body[a:b]))
+            periods.append((b - a) * R.SAMPLE_DT_MS / 1000.0)
+        zs.append(mh_z)
+    z = np.concatenate(zs) if zs else np.zeros(1)
+    target = R.locomotion_targets()["duty_factor"][side]
+    lo, hi = 0.0, 0.5
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        if kinematic_duty(z, mid) > target:
+            hi = mid
+        else:
+            lo = mid
+    frac = 0.5 * (lo + hi)
+    return {
+        "duty_published": float(target),
+        "duty_fraction": float(frac),
+        "duty_marker": kinematic_duty(z, frac),
+        "stride_mm": float(np.mean(exc)) if exc else 0.0,
+        "stride_p10": float(np.percentile(exc, 10)) if exc else 0.0,
+        "stride_p90": float(np.percentile(exc, 90)) if exc else 0.0,
+        "period_s": float(np.mean(periods)) if periods else 0.0,
+        "n_cycles": int(len(exc)),
+    }
+
+
+def rat_cycle_edges(foot_z_mm):
+    """Foot-height minima (cycles) with a prominence/distance rule."""
+    z = np.asarray(foot_z_mm, float)
+    zs = _smooth(z, max(1, int(round(60.0 / R.SAMPLE_DT_MS))))
+    lo, hi = np.percentile(zs, [5, 95])
+    from scipy.signal import find_peaks
+    peaks, _ = find_peaks(-zs, prominence=0.35 * float(hi - lo),
+                          distance=max(1, int(round(300.0 / R.SAMPLE_DT_MS))))
+    return np.asarray(peaks, dtype=int)
 
 
 def _best_match(a, b):
@@ -251,20 +310,44 @@ def rat_cycle_profiles(side, n_points=N_PHASE, name="ankle", max_trials=8):
 
 
 def compare(run_path, t0_ms=500.0, n_points=N_PHASE):
-    """All four task-3 comparisons for one logged run."""
+    """All task-3 comparisons for one logged run.
+
+    Duty and stride use the same definition on both sides: stance is the foot
+    below a threshold calibrated on the rat's published duty, and the stride is
+    the body-frame foot excursion per cycle.
+    """
     run = load_run(run_path)
-    targets = R.locomotion_targets()
-    out = {"run": str(run_path), "n_cycles_rat": targets["n_cycles"],
-           "duty_factor": {}, "stride_mm": {}, "ankle": {}, "synergy": {}}
+    t = run["t_ms"].to_numpy(dtype=float)
+    mask = t >= t0_ms
+    out = {"run": str(run_path), "duty": {}, "stride": {}, "cadence": {},
+           "speed": {}, "ankle": {}, "synergy": {}}
     for side in ("L", "R"):
-        out["duty_factor"][side] = {
-            "model": contact_duty(run, side, t0_ms),
-            "rat": targets["duty_factor"][side],
-            "rat_sd": targets["duty_factor"][f"sd_{side}"]}
-        out["stride_mm"][side] = {
-            "model": stride_mm(run, side, t0_ms),
-            "rat": targets["stride_length_mm"][side],
-            "rat_sd": targets["stride_length_mm"][f"sd_{side}"]}
+        ref = rat_cycle_stats(side)
+        z = run[f"foot_z_{side}"].to_numpy(dtype=float)[mask] * 1000.0
+        duty_model = kinematic_duty(z, ref["duty_fraction"])
+        dt = float(np.median(np.diff(t))) if len(t) > 1 else 10.0
+        starts = cycle_starts_model(run, side, dt)
+        period_model = (float(np.mean(np.diff(starts))) * dt / 1000.0
+                        if len(starts) > 1 else float("nan"))
+        stride_model = float(np.ptp(run[f"foot_x_{side}"].to_numpy()[mask]) * 1000.0)
+        out["duty"][side] = {
+            "model": duty_model,
+            "rat": ref["duty_published"],
+            "rat_marker": ref["duty_marker"],
+            "fraction": ref["duty_fraction"],
+        }
+        out["stride"][side] = {
+            "model": stride_model,
+            "rat": ref["stride_mm"],
+            "rat_p10": ref["stride_p10"],
+            "rat_p90": ref["stride_p90"],
+        }
+        out["cadence"][side] = {"model": period_model,
+                                "rat": ref["period_s"]}
+        out["speed"][side] = {
+            "model": stride_model / period_model if period_model else float("nan"),
+            "rat": ref["stride_mm"] / ref["period_s"] if ref["period_s"] else float("nan"),
+        }
         out["ankle"][side] = ankle_waveform(run, side, n_points)
         out["synergy"][side] = temporal_synergy(run, side, n_points)
     return out
