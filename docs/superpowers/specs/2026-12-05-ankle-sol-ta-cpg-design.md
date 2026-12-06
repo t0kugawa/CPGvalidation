@@ -24,7 +24,9 @@ In scope:
 - Core half-centre oscillator: brainstem drive (BS), rhythm generators (RG), reciprocal
   inhibitory interneurons (In), motor neurons (MN), and the muscle decoder.
 - CUT, Ia and Ib afferents whose signals are produced by the model's own walking.
-- Static synapses only. No STDP yet.
+- Static synapses are the default. STDP on CUT→RG-E and BS→RG-E/F is an approved
+  extension under the PI tasks; see `2026-12-06-pi-tasks-design.md` (it is off unless
+  `run.py --stdp` is passed).
 - A one-time "Motor Cortex" kick to start the rhythm.
 
 Out of scope for now:
@@ -44,7 +46,9 @@ Out of scope for now:
    tonic brainstem drive; every other population is `izhikevich`.
 4. **Afferents come from the model's own walking.** CUT, Ia and Ib are computed from MuJoCo
    contact force, muscle length/velocity, and muscle tension — never from a schedule.
-5. **Static synapses.** No STDP, no short-term plasticity in this phase.
+5. **Static synapses by default.** No STDP or short-term plasticity in the validated core;
+   the PI-task extension enables STDP on CUT→RG-E and BS→RG-E/F only (see
+   `2026-12-06-pi-tasks-design.md`).
 6. **English** in code, comments and this document. Documentation lives in design docs and
    implementation plans, not in code.
 7. **Logging contract.** Each circuit is written to CSV and H5; plots are generated from

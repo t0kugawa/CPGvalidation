@@ -109,3 +109,7 @@ allowed to restore the rhythm or whether residual BS drive is required.
 
 Entry points: `python run.py ...` and `python generate_plots.py <run dir>`. See
 `2026-12-06-pi-tasks-design.md` §4.4–4.6, §5.4–5.5, §6.4–6.5 for the evidence.
+
+Legacy PERSONA files (`personalize.py`, `make_clear_figures.py`, `run_12h.sh`) still exist
+but belong to the previous project phase; they import the absent `persona` package and no
+longer match `run.py`. They are not entry points for this model.
