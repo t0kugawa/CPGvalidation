@@ -207,12 +207,13 @@ Measured tied-belt rat values from `rat_reference.locomotion_targets()` (n = 490
 | step length (mm) | 92.4 / 89.7 | 13.0 / 14.8 |
 | stride length (mm) | 110.1 / 108.0 | 9.4 / 11.1 |
 
-### 5.2 What the model already records
+### 5.2 What the model records
 
-`runs/bilateral/bilateral_run.csv` has per-step: `contact_L/R`, `ankle_L/R`,
-`drive_E/F`, `cut`, `ia`, `ib`, `rg`, `m`, V-cell and Renshaw rates. From these we can
-compute duty factor (`mean(contact)`), cycle frequency (from `drive`/`ankle` peaks), ankle
-angle range and waveform, and left/right phase.
+`run.py` writes per control step (`DT = 10 ms`) to `run.csv` and the same table to
+`run.h5`: `drive_E/F`, `ankle`, `knee`, `hip`, `foot_x/z`, `contact`, `cut`, `ia_e/f`,
+`ib_e/f`, and the rates of `rg_e/f`, `m_e/f`, `v0d`, `v0v`, `in1`, `r_e` for both sides.
+Duty factor, stride length, ankle waveform, phase relations and the segment-elevation
+synergy are derived from this table by `model/rat_fit.py` — the plots never re-simulate.
 
 ### 5.3 Comparisons (PI chose all four)
 

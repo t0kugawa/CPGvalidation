@@ -138,9 +138,24 @@ def _z(x):
     return (x - np.mean(x)) / sd if sd > 0 else x - np.mean(x)
 
 
-def plot_weights(run_dir, path):
-    wpath = os.path.join(run_dir, "weights.csv")
-    if not os.path.exists(wpath):
+def _log_candidates(log, name):
+    """Possible paths of a side log: ``<dir>/<name>`` or ``<stem>_<name>``."""
+    run_dir = os.path.dirname(os.path.abspath(log))
+    stem, _ = os.path.splitext(os.path.basename(log))
+    return [os.path.join(run_dir, name),
+            os.path.join(run_dir, f"{stem}_{name}")]
+
+
+def _find_log(log, name):
+    for path in _log_candidates(log, name):
+        if os.path.exists(path):
+            return path
+    return None
+
+
+def plot_weights(log, path):
+    wpath = _find_log(log, "weights.csv")
+    if wpath is None:
         return
     df = pd.read_csv(wpath)
     fig, ax = plt.subplots(figsize=(7, 4))
@@ -155,15 +170,15 @@ def plot_weights(run_dir, path):
     _save(fig, path)
 
 
-def plot_injury(run_dir, path):
-    spath = os.path.join(run_dir, "weights_snap.csv")
-    if not os.path.exists(spath):
+def plot_injury(log, path):
+    spath = _find_log(log, "weights_snap.csv")
+    if spath is None:
         return
     df = pd.read_csv(spath)
     pivot = df.pivot_table(index="time_ms", columns="projection",
                            values="mean_weight", aggfunc="mean").sort_index()
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
-    for kind in ("rge", "rgf"):
+    for kind in ("e", "f"):
         for s in SIDES:
             axes[0].plot(pivot.index / 1000.0, pivot[f"bs_{kind}_{s}"],
                          label=f"{kind} {s}")
@@ -172,7 +187,7 @@ def plot_injury(run_dir, path):
     axes[0].set_title("BS->RG weights")
     axes[0].legend(fontsize=7)
     base = pivot.iloc[0]
-    for kind in ("rge", "rgf"):
+    for kind in ("e", "f"):
         ratio = (pivot[f"bs_{kind}_L"] / pivot[f"bs_{kind}_R"]) / \
                 (base[f"bs_{kind}_L"] / base[f"bs_{kind}_R"])
         axes[1].plot(pivot.index / 1000.0, ratio, label=f"{kind} L/R")
@@ -227,8 +242,8 @@ def main(argv=None):
     plot_duty_stride(result, os.path.join(out, "task3_duty_stride.png"))
     plot_ankle(result, os.path.join(out, "task3_ankle_waveform.png"))
     plot_synergy(result, os.path.join(out, "task3_synergy.png"))
-    plot_weights(run_dir, os.path.join(out, "stdp_weights.png"))
-    plot_injury(run_dir, os.path.join(out, "injury_recovery.png"))
+    plot_weights(log, os.path.join(out, "stdp_weights.png"))
+    plot_injury(log, os.path.join(out, "injury_recovery.png"))
 
     summary = summarise(result)
     print(summary)
