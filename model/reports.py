@@ -31,7 +31,9 @@ def _phase_spans(contact, threshold=0.5):
 def _shade_phases(ax, t, contact, min_force=0.5, color="0.85", label="stance"):
     spans = _phase_spans(contact, min_force)
     for i, (a, b) in enumerate(spans):
-        ax.axvspan(t[a], t[max(b, a + 1)], color=color, alpha=0.5,
+        b = min(max(b, a + 1), len(t) - 1)
+        a = min(a, b)
+        ax.axvspan(t[a], t[b], color=color, alpha=0.5,
                    label=label if i == 0 else None)
 
 
@@ -40,11 +42,11 @@ def _line(ax, t, y, label, color=None, ls="-", alpha=1.0):
 
 
 def _rate(x, k=5):
-    """Short moving average for display of the per-step rate estimates."""
+    """Edge-preserving moving average for display of per-step rates."""
     x = np.asarray(x, dtype=float)
     if k <= 1 or len(x) < k:
         return x
-    return np.convolve(x, np.ones(k) / k, mode="same")
+    return pd.Series(x).rolling(k, center=True, min_periods=1).mean().to_numpy()
 
 
 def plot_activity(run, path, threshold=0.5):
@@ -72,7 +74,6 @@ def plot_activity(run, path, threshold=0.5):
 
         ax[3].set_title("Ground force / weight transition")
         _line(ax[3], t, contact, "force")
-        _shade_phases(ax[3], t, contact, min_force=threshold)
         ax[3].set_ylabel("N")
 
         ax[4].set_title("EMG")

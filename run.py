@@ -41,6 +41,8 @@ def parse_args(argv=None):
                    help="output directory for logs and video")
     p.add_argument("--render", action="store_true",
                    help="also render the run to <out>/render.mp4")
+    p.add_argument("--camera", default="oblique_view",
+                   help="MuJoCo camera name, or 'free' for the free camera")
     p.add_argument("--start", choices=("bs", "dc"), default="bs",
                    help="one-time start: biological BS kick (default) or the "
                         "original DC kick")
@@ -50,16 +52,17 @@ def parse_args(argv=None):
                    help="kick duration (ms)")
     p.add_argument("--stdp", action="store_true",
                    help="enable STDP on CUT->RG-E and BS->RG-E/F")
-    p.add_argument("--lambda-bs", type=float, default=0.02,
-                   help="BS-STDP learning rate; the reference value is 0.001, "
-                        "the injury demonstration uses 0.02 (see the design doc)")
+    p.add_argument("--lambda-bs", type=float, default=0.001,
+                   help="BS-STDP learning rate (reference 0.001). The injury "
+                        "protocol needs 0.02 to restore the injured side; see "
+                        "the design doc")
     p.add_argument("--wmax-bs", type=float, default=9.0,
                    help="BS-STDP ceiling in pA; the reference value is 30, the "
                         "demonstration caps just above the intact 8 pA weight")
-    p.add_argument("--alpha-bs", type=float, default=0.2,
-                   help="BS-STDP depression/potentiation balance; the reference "
-                        "value is 0.95.  At 0.95 the intact side depresses during "
-                        "the recovery protocol, at 0.2 it stays stable")
+    p.add_argument("--alpha-bs", type=float, default=0.95,
+                   help="BS-STDP depression/potentiation balance (reference "
+                        "0.95). The injury protocol uses 0.2: at 0.95 the intact "
+                        "side depresses and restoration is impossible")
     p.add_argument("--no-bs-per-target", dest="bs_per_target",
                    action="store_false",
                    help="use one shared parrot relay per BS unit instead of one "
@@ -119,6 +122,7 @@ def main(argv=None):
         weights_snap_csv=snap_csv,
         weights_snap_ms=args.weights_snap_ms,
         video=video,
+        camera=args.camera,
     )
 
     table = pd.read_csv(run_csv)

@@ -570,8 +570,8 @@ def run(seed=3, duration_ms=DURATION_MS, out_csv=None, r=1.0,
         if camera == "free":
             cam_obj = mujoco.MjvCamera()
             cam_obj.type = mujoco.mjtCamera.mjCAMERA_FREE
-            cam_obj.lookat[:] = [0.0, -0.05, 0.06]
-            cam_obj.distance = 0.40
+            cam_obj.lookat[:] = [0.0, -0.05, 0.05]
+            cam_obj.distance = 0.30
             cam_obj.azimuth = 130.0
             cam_obj.elevation = -12.0
         writer = imageio.get_writer(video, fps=render_fps, macro_block_size=None)
