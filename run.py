@@ -63,6 +63,10 @@ def parse_args(argv=None):
                    help="BS-STDP depression/potentiation balance (reference "
                         "0.95). The injury protocol uses 0.2: at 0.95 the intact "
                         "side depresses and restoration is impossible")
+    p.add_argument("--decoder-bias", type=float, default=0.0,
+                   help="constant added to the ankle extensor (SOL) drive before "
+                        "clipping; shifts the ankle posture without touching the "
+                        "passive joint dynamics")
     p.add_argument("--no-bs-per-target", dest="bs_per_target",
                    action="store_false",
                    help="use one shared parrot relay per BS unit instead of one "
@@ -110,6 +114,7 @@ def main(argv=None):
         bs_per_target=args.bs_per_target and args.stdp,
         lambda_bs=args.lambda_bs,
         alpha_bs=args.alpha_bs,
+        decoder_bias=args.decoder_bias,
         wmax_bs=args.wmax_bs,
         resolution=args.resolution,
         bs_delay=args.bs_delay,

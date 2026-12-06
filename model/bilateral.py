@@ -516,7 +516,7 @@ def run(seed=3, duration_ms=DURATION_MS, out_csv=None, r=1.0,
         stdp=False, stdp_cut=None, stdp_bs=None,
         relay=False, relay_bs=None, relay_cut=None,
         wmax_cut=WMAX_CUT, wmax_bs=WMAX_BS, bs_rate=BS_RATE_HZ, bs_w=BS_W,
-        lambda_bs=None, alpha_bs=None,
+        lambda_bs=None, alpha_bs=None, decoder_bias=0.0,
         bs_delay=0.1, resolution=0.1, relay_delay=0.1, cut_delay=1.0,
         bs_p=1.0, bs_per_target=False,
         injury_side=None, injury_fraction=0.1, injury_t_ms=0.0,
@@ -608,7 +608,7 @@ def run(seed=3, duration_ms=DURATION_MS, out_csv=None, r=1.0,
                 df[s] = decode(rates[f"m_f_{s}"], df[s], alpha)
         drive = {}
         for s in SIDES:
-            drive[f"e_{s}"] = float(np.clip(de[s] / F_REF_HZ, 0.0, 1.0))
+            drive[f"e_{s}"] = float(np.clip(de[s] / F_REF_HZ + decoder_bias, 0.0, 1.0))
             drive[f"f_{s}"] = float(np.clip(df[s] / F_REF_HZ, 0.0, 1.0))
         inp = leg.step(CPGOutput(mus_E_L=drive["e_L"], mus_F_L=drive["f_L"],
                                  mus_E_R=drive["e_R"], mus_F_R=drive["f_R"], t_ms=t))

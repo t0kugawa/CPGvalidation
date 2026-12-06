@@ -332,6 +332,33 @@ Findings (all changes reverted; the validated spring is 0.65):
   trajectory with a 15 s gait constraint rather than single guesses; (c) fix the L/R MN
   asymmetry first, since it distorts the right ankle comparison.
 
+### 5.7 Decoder bias (option A, 2026-12-07)
+
+A constant added to the SOL drive before clipping (`--decoder-bias`), so the ankle
+posture moves without touching the passive joint dynamics.
+
+| bias | corr L / R | corr_LR | ankle stance mean L / R | stance r L / R | stride |
+|---|---|---|---|---|---|
+| 0.00 (baseline) | -0.57 / -0.58 | -0.52 | 1.92 / 1.93 | 0.94 / 0.94 | 54 mm |
+| 0.10 | -0.62 / -0.60 | -0.53 | 1.71 / 1.86 | 0.80 / 0.85 | 56 mm |
+| 0.20 | -0.59 / -0.56 | -0.50 | 1.69 / 1.60 | 0.81 / 0.77 | 58 mm |
+| 0.30 | -0.29 / -0.40 | -0.44 | 0.47 / 0.78 | -0.09 / 0.29 | 24 / 40 mm |
+| 0.10, 15 s | -0.54 / -0.55 | -0.53 | **1.85 / 1.92** | 0.93 / 0.94 | 56 mm |
+
+The 0.10–0.20 bias moves the pose at 5 s and even improves the short-window correlation,
+but at 15 s the posture returns to 1.85/1.92, i.e. the effect washes out; 0.30 reaches the
+rat band only by destroying the rhythm (stride 24 mm). The bias is therefore **not
+adopted**; the option stays in the code (`decoder_bias`, default 0) and is documented as a
+negative result.
+
+Conclusion after range, spring, reference and decoder tests: with the hip/knee fixed by
+design and a digitigrade foot loaded on the belt, the ankle's stance posture is set by the
+foot/contact mechanics rather than by the CPG drive; the CPG-side knobs cannot move it
+into the rat band without breaking the gait. The next levers would be the foot/contact
+geometry or the SOL actuator strength, which are outside the ankle CPG and need the PI's
+explicit approval.
+
+
 
 ## 6. Task 4 — STDP restores the circuit after injury
 
