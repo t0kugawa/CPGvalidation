@@ -26,6 +26,7 @@ import pandas as pd  # noqa: E402
 
 from model import rat_fit as F  # noqa: E402
 from model import rat_reference as R  # noqa: E402
+from model import reports  # noqa: E402
 
 SIDES = ("L", "R")
 
@@ -275,6 +276,9 @@ def main(argv=None):
     plot_synergy(result, os.path.join(out, "task3_synergy.png"))
     plot_weights(log, os.path.join(out, "stdp_weights.png"))
     plot_injury(log, os.path.join(out, "injury_recovery.png"))
+    reports.plot_activity(run, os.path.join(out, "report1_activity.png"))
+    reports.plot_rat_summary(result, os.path.join(out, "report2_rat_comparison.png"))
+    reports.plot_recovery(run_dir, os.path.join(out, "report3_recovery.png"))
 
     summary = summarise(result)
     print(summary)

@@ -50,12 +50,16 @@ def parse_args(argv=None):
                    help="kick duration (ms)")
     p.add_argument("--stdp", action="store_true",
                    help="enable STDP on CUT->RG-E and BS->RG-E/F")
-    p.add_argument("--lambda-bs", type=float, default=0.01,
+    p.add_argument("--lambda-bs", type=float, default=0.02,
                    help="BS-STDP learning rate; the reference value is 0.001, "
-                        "the injury demonstration uses 0.01")
+                        "the injury demonstration uses 0.02 (see the design doc)")
     p.add_argument("--wmax-bs", type=float, default=9.0,
                    help="BS-STDP ceiling in pA; the reference value is 30, the "
                         "demonstration caps just above the intact 8 pA weight")
+    p.add_argument("--alpha-bs", type=float, default=0.2,
+                   help="BS-STDP depression/potentiation balance; the reference "
+                        "value is 0.95.  At 0.95 the intact side depresses during "
+                        "the recovery protocol, at 0.2 it stays stable")
     p.add_argument("--no-bs-per-target", dest="bs_per_target",
                    action="store_false",
                    help="use one shared parrot relay per BS unit instead of one "
@@ -102,6 +106,7 @@ def main(argv=None):
         relay_cut=args.stdp,
         bs_per_target=args.bs_per_target and args.stdp,
         lambda_bs=args.lambda_bs,
+        alpha_bs=args.alpha_bs,
         wmax_bs=args.wmax_bs,
         resolution=args.resolution,
         bs_delay=args.bs_delay,

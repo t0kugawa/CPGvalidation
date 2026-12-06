@@ -351,10 +351,24 @@ weeks; we may play with the STDP parameters just to show that plasticity at thes
 sites restores activity after injury, without claiming biological realism." Static and
 STDP runs stay separate modes.
 
-Implementation: `lambda_bs=0.01` and `Wmax_BS=9 pA` (a ceiling just above the intact 8 pA
-weight, so the restored projection cannot run away to the reference 30 pA and destroy the
-gait). CUT STDP keeps the reference `lambda=0.001`. Protocol: 60 s, injury at 3 s,
-per-second exact weight snapshots (`weights_snap.csv`).
+Implementation: `lambda_bs=0.02`, `alpha_bs=0.2` and `Wmax_BS=9 pA` (a ceiling just above
+the intact 8 pA weight, so the restored projection cannot run away to the reference 30 pA
+and destroy the gait). CUT STDP keeps the reference `lambda=0.001`. Protocol: 60 s, injury
+at 3 s, per-second exact weight snapshots (`weights_snap.csv`).
+
+Parameter search (8 s runs, injury at 2 s, per-target relay, Wmax 9):
+
+| lambda | alpha | injured weight at 8 s | intact weight at 8 s | recovery slope |
+|---|---|---|---|---|
+| 0.003 | 0.95 | 0.87 | 7.82 | 0.05 pA/s |
+| 0.010 | 0.50 | 1.15 | 7.91 | 0.07 pA/s |
+| 0.010 | 0.20 | 1.28 | 8.22 | 0.07 pA/s |
+| 0.020 | 0.20 | 2.27 | 8.54 | 0.29 pA/s → 90% in ~17-25 s |
+
+The decisive parameter is `alpha`: at the reference 0.95 the **intact** side depresses
+during the protocol (8.0 → 5.6 pA in 60 s), so the injured/intact ratio stays near 0.1 and
+no restoration is possible. At `alpha=0.2` potentiation dominates, the intact side stays at
+8.2-8.5 pA, and the injured side restores at ~0.29 pA/s.
 
 ### 6.5 Results
 

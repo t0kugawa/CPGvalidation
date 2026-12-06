@@ -90,12 +90,14 @@ SIDES = ("L", "R")
 
 
 def _make_stdp_models(nodes, wmax_cut, wmax_bs, stdp_cut=True, stdp_bs=True,
-                      lambda_bs=None, recorder=True):
+                      lambda_bs=None, alpha_bs=None, recorder=True):
     """Create per-projection/per-side STDP models with weight recorders."""
     nodes["_wrec"] = {}
     bs_params = dict(STDP_PARAMS)
     if lambda_bs is not None:
         bs_params["lambda"] = float(lambda_bs)
+    if alpha_bs is not None:
+        bs_params["alpha"] = float(alpha_bs)
     for side in SIDES:
         specs = {}
         if stdp_cut:
@@ -116,7 +118,7 @@ def _make_stdp_models(nodes, wmax_cut, wmax_bs, stdp_cut=True, stdp_bs=True,
 def build(seed, stdp=False, stdp_cut=None, stdp_bs=None, relay=False,
           relay_bs=None, relay_cut=None, wmax_cut=WMAX_CUT, wmax_bs=WMAX_BS,
           bs_rate=BS_RATE_HZ, resolution=0.1, bs_per_target=False,
-          lambda_bs=None, stdp_recorder=True):
+          lambda_bs=None, alpha_bs=None, stdp_recorder=True):
     stdp_cut = stdp if stdp_cut is None else stdp_cut
     stdp_bs = stdp if stdp_bs is None else stdp_bs
     relay_bs = relay if relay_bs is None else relay_bs
@@ -168,7 +170,8 @@ def build(seed, stdp=False, stdp_cut=None, stdp_bs=None, relay=False,
                 nodes[f"cut_relay_{s}_{site}"] = nest.Create("parrot_neuron", N_CUT_SITE)
     if stdp_cut or stdp_bs:
         _make_stdp_models(nodes, wmax_cut, wmax_bs, stdp_cut, stdp_bs,
-                          lambda_bs=lambda_bs, recorder=stdp_recorder)
+                          lambda_bs=lambda_bs, alpha_bs=alpha_bs,
+                          recorder=stdp_recorder)
     return nodes
 
 
@@ -513,7 +516,7 @@ def run(seed=3, duration_ms=DURATION_MS, out_csv=None, r=1.0,
         stdp=False, stdp_cut=None, stdp_bs=None,
         relay=False, relay_bs=None, relay_cut=None,
         wmax_cut=WMAX_CUT, wmax_bs=WMAX_BS, bs_rate=BS_RATE_HZ, bs_w=BS_W,
-        lambda_bs=None,
+        lambda_bs=None, alpha_bs=None,
         bs_delay=0.1, resolution=0.1, relay_delay=0.1, cut_delay=1.0,
         bs_p=1.0, bs_per_target=False,
         injury_side=None, injury_fraction=0.1, injury_t_ms=0.0,
@@ -525,6 +528,7 @@ def run(seed=3, duration_ms=DURATION_MS, out_csv=None, r=1.0,
                   wmax_cut=wmax_cut, wmax_bs=wmax_bs,
                   bs_rate=bs_rate, resolution=resolution,
                   bs_per_target=bs_per_target, lambda_bs=lambda_bs,
+                  alpha_bs=alpha_bs,
                   stdp_recorder=weights_csv is not None)
     connect_core(nodes, stdp_bs=stdp_bs, relay=relay, relay_bs=relay_bs,
                  injury_side=injury_side if injury_t_ms <= 0 else None,
@@ -628,18 +632,30 @@ def run(seed=3, duration_ms=DURATION_MS, out_csv=None, r=1.0,
         for s in SIDES:
             row[f"drive_E_{s}"] = drive[f"e_{s}"]
             row[f"drive_F_{s}"] = drive[f"f_{s}"]
+            row[f"bs_{s}"] = (bs_kick_rate
+                             if (start_mode == "bs" and s == "L" and t < bs_kick_ms)
+                             else bs_rate)
             row[f"cut_{s}"] = getattr(inp, f"cut_{s}")
             row[f"contact_{s}"] = getattr(inp, f"contact_m_{s}")
             row[f"ankle_{s}"] = getattr(inp, f"ankle_angle_m_{s}")
             row[f"knee_{s}"] = getattr(inp, f"knee_angle_m_{s}")
             row[f"hip_{s}"] = getattr(inp, f"hip_angle_m_{s}")
+            row[f"ankle_vel_{s}"] = getattr(inp, f"ankle_vel_m_{s}")
+            row[f"knee_vel_{s}"] = getattr(inp, f"knee_vel_m_{s}")
+            row[f"hip_vel_{s}"] = getattr(inp, f"hip_vel_m_{s}")
             row[f"foot_x_{s}"] = getattr(inp, f"foot_x_m_{s}")
             row[f"foot_z_{s}"] = getattr(inp, f"foot_z_m_{s}")
+            row[f"muscle_sol_{s}"] = getattr(inp, f"ia_len_E_{s}")
+            row[f"muscle_ta_{s}"] = getattr(inp, f"ia_len_F_{s}")
+            row[f"emg_E_{s}"] = getattr(inp, f"emg_E_{s}")
+            row[f"emg_F_{s}"] = getattr(inp, f"emg_F_{s}")
             row[f"ia_e_{s}"] = getattr(inp, f"ia_rate_E_{s}")
             row[f"ia_f_{s}"] = getattr(inp, f"ia_rate_F_{s}")
             row[f"ib_e_{s}"] = getattr(inp, f"ib_rate_E_{s}")
             row[f"ib_f_{s}"] = getattr(inp, f"ib_rate_F_{s}")
-            for name in ("rg_e", "rg_f", "m_e", "m_f", "v0d", "v0v", "in1", "r_e"):
+            for name in ("rg_e", "rg_f", "in_e", "in_f", "m_e", "m_f",
+                         "v2a", "v0v", "v0d", "in1", "r_e", "r_f",
+                         "ia_in_e", "ia_in_f", "ib_in_e", "ib_in_f"):
                 row[f"{name}_{s}"] = rates.get(f"{name}_{s}", 0.0) if t >= DT else 0.0
         bins.append(row)
         t += DT
