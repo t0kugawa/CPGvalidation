@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from . import rat_reference as R
+from loader.mocap import FOOT_REST_ANG, SHANK_REST_ANG, THIGH_REST_ANG
 
 N_PHASE = 300
 JOINT_COLUMNS = ("hip", "knee", "ankle")
@@ -97,13 +98,13 @@ def phase_profiles(signals, edges, n_points=N_PHASE):
     return out
 
 
-def model_profiles(run, side, n_points=N_PHASE):
+def model_profiles(run, side, n_points=N_PHASE, fraction=0.20):
     """Model phase profiles of the joint angles and the foot trajectory."""
     elev = segment_elevations(run, side)
     signals = {
         "hip": run[f"hip_{side}"].to_numpy(),
         "knee": run[f"knee_{side}"].to_numpy(),
-        "ankle_rat": -run[f"ankle_{side}"].to_numpy(),
+        "ankle_rat": ankle_in_rat_convention(run, side),
         "foot_x": run[f"foot_x_{side}"].to_numpy(),
         "contact": run[f"contact_{side}"].to_numpy(),
     }
@@ -111,12 +112,18 @@ def model_profiles(run, side, n_points=N_PHASE):
         signals[name] = values
     t = run["t_ms"].to_numpy(dtype=float)
     dt_ms = float(np.median(np.diff(t))) if len(t) > 1 else 10.0
-    return phase_profiles(signals, cycle_starts_model(run, side, dt_ms),
-                          n_points=n_points)
+    segs = model_cycle_segments(run, side, dt_ms)
+    edges = [a for a, _, _ in segs] + [segs[-1][2]] if segs else []
+    return phase_profiles(signals, edges, n_points=n_points)
 
 
 def model_cycle_segments(run, side, dt_ms=10.0, threshold=0.5):
-    """(stance_start, stance_end, next_stance_start) index triples."""
+    """(stance_start, stance_end, next_stance_start) from the support force.
+
+    The rig's foot skims the belt between pressure pulses, so the loaded phase
+    (the true support phase) is the correct counterpart of the rat's planted
+    foot; the height-only rule would count unloaded skimming as stance.
+    """
     starts = cycle_starts_model(run, side, dt_ms)
     contact = run[f"contact_{side}"].to_numpy(dtype=float) > threshold
     segs = []
@@ -137,10 +144,10 @@ def rat_cycle_segments(side, max_trials=None, fraction=0.20):
     return _segments_from_z(np.asarray(foot_z, dtype=float), fraction)
 
 
-def _segments_from_z(z, fraction=0.20):
+def _segments_from_z(z, fraction=0.20, dt_ms=R.SAMPLE_DT_MS):
     lo, hi = np.percentile(z, [5, 95])
     thr = lo + float(fraction) * (hi - lo)
-    starts = cycle_starts_rat(z, dt_ms=R.SAMPLE_DT_MS, fraction=fraction)
+    starts = cycle_starts_rat(z, dt_ms=dt_ms, fraction=fraction)
     low = z < thr
     segs = []
     for a, b in zip(starts[:-1], starts[1:]):
@@ -173,19 +180,20 @@ def _zero_shift_corr(a, b):
     return c if abs(c) >= abs(-c) else -c
 
 
-def ankle_phase_split(run, side, n_points=N_PHASE):
+def ankle_phase_split(run, side, n_points=N_PHASE, fraction=0.25):
     """Ankle waveform averaged separately over stance and swing.
 
     The model and the rat have different duty factors, so a single cycle-phase
     axis compresses stance and swing differently.  Normalising each phase on
-    its own makes the two waveforms comparable.
+    its own makes the two waveforms comparable.  Both sides use the same
+    touch-down rule (foot height crossing the calibrated threshold).
     """
     t = run["t_ms"].to_numpy(dtype=float)
     dt_ms = float(np.median(np.diff(t))) if len(t) > 1 else 10.0
     m_segs = model_cycle_segments(run, side, dt_ms)
-    m_st, m_sw = _split_profiles(-run[f"ankle_{side}"].to_numpy(), m_segs, n_points)
+    m_st, m_sw = _split_profiles(ankle_in_rat_convention(run, side), m_segs, n_points)
 
-    r_segs = rat_cycle_segments(side)
+    r_segs = rat_cycle_segments(side, fraction=fraction)
     angles, _ = R.representative_trial(side=side)
     r_st, r_sw = _split_profiles(angles["ankle"], r_segs, n_points)
 
@@ -202,16 +210,28 @@ def ankle_phase_split(run, side, n_points=N_PHASE):
 
 
 def segment_elevations(run, side):
-    """Model segment elevations in the rat convention (see module docstring)."""
+    """Model segment elevations in the rat convention (see module docstring).
+
+    The loader maps marker elevations to rig hinge angles as
+    ``theta = REST_ANG - elevation``, so the inverse is
+    ``elevation = REST_ANG - theta``; the per-segment rest constants are required
+    to put the model angles on the rat's absolute scale.
+    """
     hip = run[f"hip_{side}"].to_numpy(dtype=float)
     knee = run[f"knee_{side}"].to_numpy(dtype=float)
     ankle = run[f"ankle_{side}"].to_numpy(dtype=float)
     return {
         "pelvis": np.zeros_like(hip),
-        "thigh": -hip,
-        "shank": -(hip + knee),
-        "foot": -(hip + knee + ankle),
+        "thigh": THIGH_REST_ANG - hip,
+        "shank": SHANK_REST_ANG - hip - knee,
+        "foot": FOOT_REST_ANG - hip - knee - ankle,
     }
+
+
+def ankle_in_rat_convention(run, side):
+    """Ankle joint angle (foot - shank elevation) in the rat convention."""
+    ankle = run[f"ankle_{side}"].to_numpy(dtype=float)
+    return (FOOT_REST_ANG - SHANK_REST_ANG) - ankle
 
 
 def contact_duty(run, side, t0_ms=500.0):
@@ -280,16 +300,22 @@ def rat_cycle_stats(side, max_trials=None):
     }
 
 
-def model_cycle_stats(run, side, dt_ms=10.0, threshold=0.5):
+def model_cycle_stats(run, side, dt_ms=10.0, fraction=0.25):
     """Per-cycle model duty, stride and period (same definitions as the rat)."""
-    segs = model_cycle_segments(run, side, dt_ms, threshold)
+    segs = model_cycle_segments(run, side, dt_ms)
     x = run[f"foot_x_{side}"].to_numpy(dtype=float)
+    z = run[f"foot_z_{side}"].to_numpy(dtype=float) * 1000.0
+    lo, hi = np.percentile(z, [5, 95])
+    low = z < lo + float(fraction) * (hi - lo)
     duty = np.asarray([(s - a) / (b - a) for a, s, b in segs])
+    duty_kin = np.asarray([np.mean(low[a:b]) for a, s, b in segs])
     stride = np.asarray([np.ptp(x[a:b]) * 1000.0 for a, s, b in segs])
     period = np.asarray([(b - a) * dt_ms / 1000.0 for a, s, b in segs])
     return {
-        "duty": duty, "stride": stride, "period": period,
+        "duty": duty, "duty_kinematic": duty_kin,
+        "stride": stride, "period": period,
         "duty_mean": float(duty.mean()) if duty.size else 0.0,
+        "duty_kinematic_mean": float(duty_kin.mean()) if duty_kin.size else 0.0,
         "stride_mean": float(stride.mean()) if stride.size else 0.0,
         "period_mean": float(period.mean()) if period.size else 0.0,
         "n_cycles": int(duty.size),
@@ -325,11 +351,11 @@ def _best_match(a, b):
     return best
 
 
-def ankle_waveform(run, side, n_points=N_PHASE):
+def ankle_waveform(run, side, n_points=N_PHASE, fraction=0.20):
     """Model vs rat ankle cycle waveform (mean +/- SD over cycles)."""
-    prof = model_profiles(run, side, n_points)
+    prof = model_profiles(run, side, n_points, fraction)
     model_cycles = prof["ankle_rat"]
-    rat = rat_cycle_profiles(side, n_points, name="ankle")
+    rat = rat_cycle_profiles(side, n_points, name="ankle", fraction=fraction)
     model_mean = model_cycles.mean(axis=0) if len(model_cycles) else np.zeros(n_points)
     model_sd = model_cycles.std(axis=0) if len(model_cycles) else np.zeros(n_points)
     rat_mean = rat.mean(axis=0) if len(rat) else np.zeros(n_points)
@@ -378,9 +404,9 @@ def _cycle_pca(cycles_joints, n_syn=2):
     return temporal.mean(axis=0), spatial.mean(axis=0)
 
 
-def temporal_synergy(run, side, n_points=N_PHASE, n_syn=2):
+def temporal_synergy(run, side, n_points=N_PHASE, n_syn=2, fraction=0.20):
     """Model vs rat temporal synergy components (per-cycle PCA)."""
-    prof = model_profiles(run, side, n_points)
+    prof = model_profiles(run, side, n_points, fraction)
     model_temporal, model_spatial = _cycle_pca(prof, n_syn)
     rat_side = "LH" if side == "L" else "RH"
     rat = R.synergy_tables(rat_side)
@@ -409,10 +435,11 @@ def _contributions(temporal):
     return (energy / total).tolist() if total > 0 else [float("nan")] * len(energy)
 
 
-def rat_cycle_profiles(side, n_points=N_PHASE, name="ankle", max_trials=8):
+def rat_cycle_profiles(side, n_points=N_PHASE, name="ankle", max_trials=8,
+                       fraction=0.20):
     """Rat phase profiles of one signal, pooled over tied-belt trials."""
     angles, foot_z = R.representative_trial(side=side, max_trials=max_trials)
-    edges = cycle_starts_rat(foot_z, dt_ms=R.SAMPLE_DT_MS)
+    edges = cycle_starts_rat(foot_z, dt_ms=R.SAMPLE_DT_MS, fraction=fraction)
     prof = phase_profiles(angles, edges, n_points=n_points)
     return prof[name]
 
@@ -431,9 +458,10 @@ def compare(run_path, t0_ms=500.0, n_points=N_PHASE):
            "speed": {}, "ankle": {}, "ankle_split": {}, "synergy": {}}
     for side in ("L", "R"):
         ref = rat_cycle_stats(side)
-        m = model_cycle_stats(run, side, dt)
+        m = model_cycle_stats(run, side, dt, ref["duty_fraction"])
         out["duty"][side] = {
             "model": m["duty_mean"],
+            "model_kinematic": m["duty_kinematic_mean"],
             "rat": ref["duty_published"],
             "rat_marker": ref["duty_marker"],
             "fraction": ref["duty_fraction"],
@@ -456,7 +484,10 @@ def compare(run_path, t0_ms=500.0, n_points=N_PHASE):
             "rat": (ref["stride_mm"] / ref["period_s"]
                     if ref["period_s"] else float("nan")),
         }
-        out["ankle"][side] = ankle_waveform(run, side, n_points)
-        out["ankle_split"][side] = ankle_phase_split(run, side, n_points)
-        out["synergy"][side] = temporal_synergy(run, side, n_points)
+        out["ankle"][side] = ankle_waveform(run, side, n_points,
+                                            ref["duty_fraction"])
+        out["ankle_split"][side] = ankle_phase_split(run, side, n_points,
+                                                     ref["duty_fraction"])
+        out["synergy"][side] = temporal_synergy(run, side, n_points,
+                                                fraction=ref["duty_fraction"])
     return out
