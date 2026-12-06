@@ -81,6 +81,23 @@ def joint_angles(df, side="L"):
     }
 
 
+def representative_rig_angles(side="L", speed="x1p50", max_trials=None):
+    """Joint angles in the rig's hinge convention (loader mapping, unclipped).
+
+    These are the angles the corresponding rigid chain would have as MuJoCo
+    hinge angles, so they are directly comparable to the model's ``qpos``.
+    """
+    from loader.mocap import markers_to_angles
+
+    out = {"hip": [], "knee": [], "ankle": []}
+    for path in tied_trial_paths(speed=speed, max_trials=max_trials):
+        df = pd.read_csv(path)
+        angles = markers_to_angles(df, clip=False)
+        for key in out:
+            out[key].append(angles[f"{key}_{side}"])
+    return {k: np.concatenate(v) for k, v in out.items()}
+
+
 def tied_trial_paths(speed="x1p50", max_trials=None):
     """Paths of the tied-belt trials used as the rat reference."""
     pattern = os.path.join(ZENODO_DIR, "DatasetMotionCaputure", "*",

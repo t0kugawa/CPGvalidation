@@ -33,7 +33,19 @@ SIDES = ("L", "R")
 
 def _save(fig, path):
     fig.tight_layout()
-    fig.savefig(path, dpi=140)
+    # Windows/WSL can briefly hold a just-written PNG (indexer/preview); remove
+    # the destination first and retry, otherwise PIL reports EINVAL on open().
+    import time
+    for attempt in range(6):
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+            fig.savefig(path, dpi=140)
+            break
+        except OSError:
+            if attempt == 5:
+                raise
+            time.sleep(0.5)
     plt.close(fig)
     print("saved", path)
 
@@ -76,19 +88,26 @@ def plot_duty_factor(result, path):
 
 
 def plot_duty_stride(result, path):
-    stats = pd.read_csv(R.STATS_CSV)
-    stats = stats[stats["condition"].astype(str).str.lower() == "tied"]
-    fig, ax = plt.subplots(figsize=(6, 4))
-    for side, tag in (("L", "LH"), ("R", "RH")):
-        ax.scatter(stats[f"{tag}_duty_factor"], stats[f"{tag}_stride_length"],
-                   s=10, alpha=0.35, label=f"rat {side} cycles")
-        ax.scatter(result["duty"][side]["model"],
-                   result["stride"][side]["model"], marker="*", s=220,
-                   edgecolor="k", label=f"model {side}")
-    ax.set_xlabel("duty factor (published footprints)")
-    ax.set_ylabel("stride length (mm, body frame)")
-    ax.set_title("Duty factor vs stride length")
-    ax.legend(fontsize=8)
+    """Per-cycle duty vs stride clusters: rat cycles and model cycles."""
+    fig, ax = plt.subplots(figsize=(7, 5))
+    for side, color in (("L", "C0"), ("R", "C2")):
+        rd = np.asarray(result["duty"][side]["rat_cycles"], dtype=float)
+        rs = np.asarray(result["stride"][side]["rat_cycles"], dtype=float)
+        md = np.asarray(result["duty"][side]["model_cycles"], dtype=float)
+        ms = np.asarray(result["stride"][side]["model_cycles"], dtype=float)
+        ax.scatter(rd, rs, s=8, alpha=0.25, color=color, label=f"rat {side} cycles")
+        ax.scatter(md, ms, s=36, color=color, marker="o", edgecolor="k",
+                   label=f"model {side} cycles")
+        ax.scatter(result["duty"][side]["model"], result["stride"][side]["model"],
+                   marker="*", s=260, color=color, edgecolor="k",
+                   label=f"model {side} mean")
+        ax.scatter(result["duty"][side]["rat"], result["stride"][side]["rat"],
+                   marker="X", s=90, color=color, edgecolor="k",
+                   label=f"rat {side} mean")
+    ax.set_xlabel("duty factor (per cycle, kinematic)")
+    ax.set_ylabel("stride length (mm per cycle, body frame)")
+    ax.set_title("Duty factor vs stride length - per-cycle clusters")
+    ax.legend(fontsize=7, ncol=2)
     ax.grid(alpha=0.3)
     _save(fig, path)
 
@@ -157,6 +176,28 @@ def plot_ankle_phases(result, path):
             ax.legend(fontsize=8)
         axes[1, col].set_xlabel("normalised phase within the phase")
     fig.suptitle("Ankle waveform by actual stance / swing phase", fontsize=13)
+    _save(fig, path)
+
+
+def plot_joint_summary(result, path):
+    """Mean +/- SD of hip, knee and ankle (rig convention), model vs rat."""
+    joints = ("hip", "knee", "ankle")
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
+    for ax, s in zip(axes, SIDES):
+        d = result["joints"][s]
+        x = np.arange(len(joints))
+        rat = [d[j]["rat_mean"] for j in joints]
+        rat_sd = [d[j]["rat_sd"] for j in joints]
+        mod = [d[j]["model_mean"] for j in joints]
+        mod_sd = [d[j]["model_sd"] for j in joints]
+        ax.bar(x - 0.2, rat, 0.4, yerr=rat_sd, capsize=4, label="rat")
+        ax.bar(x + 0.2, mod, 0.4, yerr=mod_sd, capsize=4, label="model")
+        ax.axhline(0.0, color="k", lw=0.8)
+        ax.set_xticks(x, joints)
+        ax.set_title(f"{s} side joint angles (rig convention)")
+        ax.grid(axis="y", alpha=0.3)
+        ax.legend(fontsize=8)
+    axes[0].set_ylabel("angle (rad)")
     _save(fig, path)
 
 
@@ -301,6 +342,7 @@ def main(argv=None):
     plot_speed(result, os.path.join(out, "task3_cadence_speed.png"))
     plot_ankle(result, os.path.join(out, "task3_ankle_waveform.png"))
     plot_ankle_phases(result, os.path.join(out, "task3_ankle_stance_swing.png"))
+    plot_joint_summary(result, os.path.join(out, "task3_joint_angles.png"))
     plot_synergy(result, os.path.join(out, "task3_synergy.png"))
     plot_weights(log, os.path.join(out, "stdp_weights.png"))
     plot_injury(log, os.path.join(out, "injury_recovery.png"))

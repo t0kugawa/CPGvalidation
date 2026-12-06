@@ -262,40 +262,45 @@ measured the same way on both sides**:
 ### 5.5 Results (15 s showcase, seed 3, BS-200 kick, ankle range -0.25..2.00 rad,
 rig limb rescaled to the rat means: 30.49 / 35.50 / 21.54 mm)
 
+Reference: 70 tied-belt trials (5 rats x 2 sides) at **12 m/min** — the directory tag
+x1p50/x1p75/x2p00 is the split-belt ratio; every `T` trial is tied at the same slow-belt
+speed, so no speed mixing enters the comparison.
+
 | Metric | Model L / R | Rat L / R |
 |---|---|---|
-| duty factor (kinematic, calibrated) | 0.583 / 0.576 | 0.661 / 0.678 |
-| stride, body frame | 60.4 / 59.1 mm | 101.1 / 98.6 mm (p10-p90 92-110) |
-| cycle period | 0.67 s | 0.99 s |
-| implied speed | 90 / 88 mm/s | 102 / 99 mm/s |
-| ankle r on one cycle axis (stance-aligned) | 0.29 / 0.15 | — |
+| duty factor (per cycle, calibrated) | 0.596 / 0.596 | 0.661 / 0.678 |
+| stride, body frame (per cycle) | 54.0 / 54.5 mm | 99.7 / 99.6 mm (p10-p90 92-109) |
+| cycle period | 0.67 s | 1.01 s |
+| implied speed | 80 / 81 mm/s | 99 / 99 mm/s |
 | ankle r, actual stance phase | 0.90 / 0.96 | — |
 | ankle r, actual swing phase | 0.95 / 0.80 | — |
+| hip mean (rig convention) | -0.19 / -0.18 | -0.19 / -0.33 |
+| knee mean | 0.70 / 0.70 | -0.18 / 0.17 |
+| ankle mean | 0.27 / 0.27 | 1.16 / 0.84 |
 | temporal synergy 1 \|r\| | 0.95 / 0.96 | — |
-| temporal synergy 2 \|r\| | 0.77 / 0.77 | — |
-| bilateral corr_LR | -0.52 | — |
 
 Findings:
 
-- **The "half-cycle shift" was a phase-normalisation artefact.** The two gait patterns have
-  different duty factors (0.58 vs 0.67), so a single normalised cycle stretches stance and
-  swing differently. Averaging the ankle separately over the actual stance and swing phases
-  raises the correlation from 0.15-0.29 to **0.90-0.96 (stance) and 0.80-0.95 (swing)**.
-  The ankle waveform is therefore not the weak point it looked like on the single axis.
-- **The earlier "nothing matches" was mostly a comparison artefact.** Two definitions were
-  wrong: duty was compared as contact force (model) against footprints (rat), and stride
-  was compared as peak-to-peak foot travel (model) against the published footprint stride.
-  With one calibrated kinematic duty rule and a body-frame stride, the model sits at ~87 %
-  of the rat duty and ~88 % of its speed.
-- **Limb size now matches the rat** (D26): the rig segments were 4-11 % longer than the
-  reference mean. After rescaling, the bilateral correlation improves (-0.45 → -0.52),
-  synergy 2 rises (0.56 → 0.77) and the stride shrinks slightly (64 → 60 mm).
-- **Cadence is the remaining difference:** the model takes shorter, faster steps
-  (0.67 s vs 0.99 s), so its stride is ~60 % of the rat's at nearly the same speed.
-- **Duty/stride are rig-reference properties, not CPG outputs:** in this rig the hip and
-  knee are servoed to a fixed procedural trajectory and only the ankle is CPG-driven, so
-  the step length and duty are set by that reference. Closing the loop on the hip/knee is
-  a conceptual change for the PI.
+- **All comparison quantities are now per cycle**: duty = kinematic stance fraction of
+  each cycle with one threshold calibrated on the published 0.66, stride = body-frame foot
+  excursion of that cycle, speed = mean stride / mean period. No phase axis and no
+  run-wide normalisation enters them.
+- **The "half-cycle shift" was a phase-normalisation artefact.** Averaging the ankle over
+  the actual stance and swing phases raises the correlation from 0.15-0.29 to
+  **0.90-0.96 (stance) and 0.80-0.95 (swing)**.
+- **Hip angles match; knee and ankle do not.** In the rig's hinge convention the hip mean
+  is -0.19 (rat -0.19), inside the rat SD. The knee is held at 0.70 rad while the rat
+  averages -0.18 (about 2 SD more flexed), and the ankle averages 0.27 against the rat's
+  1.16 (within ~1.3 SD given the rat SD of 0.67). The cause is the rig pose, not the
+  comparison: the pelvis sits at 75 mm while the rat hip is at 64-68 mm, and straightening
+  the knee reference to the rat value (0.0 to -0.18) jams the foot on the belt (ankle
+  range collapses to 0.004 rad, duty 0.84), so the validated reference is kept. Fitting
+  the knee would require lowering the pelvis and re-designing the contact pose, i.e. a
+  conceptual rig change.
+- **Stride and cadence:** the model takes 54 mm steps at 0.67 s; the rat 100 mm at 1.01 s.
+  The implied speeds are 80 vs 99 mm/s. Step length and duty are set by the servoed
+  hip/knee reference, not by the CPG.
+- **Temporal synergy** still matches (|r| ≈ 0.95 for synergy 1).
 
 Plots: `runs/final15_scaled/plots/task3_*.png`; numbers:
 `runs/final15_scaled/plots/task3_summary.txt`.

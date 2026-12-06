@@ -84,7 +84,7 @@ def _marker_xyz(df: pd.DataFrame, side: str, marker: str) -> np.ndarray:
     return arr
 
 
-def markers_to_angles(df: pd.DataFrame) -> Dict[str, np.ndarray]:
+def markers_to_angles(df: pd.DataFrame, clip: bool = True) -> Dict[str, np.ndarray]:
     """
     Point-based rigid-bone reconstruction of the target limb.
 
@@ -111,9 +111,13 @@ def markers_to_angles(df: pd.DataFrame) -> Dict[str, np.ndarray]:
         phi_shank = np.unwrap(np.arctan2(ea[:, 2] - kn[:, 2], ea[:, 0] - kn[:, 0]))
         phi_foot = np.unwrap(np.arctan2(mh[:, 2] - ea[:, 2], mh[:, 0] - ea[:, 0]))
 
-        hip = np.clip(THIGH_REST_ANG - phi_thigh, *JOINT_RANGES["hip"])
-        knee = np.clip((SHANK_REST_ANG - phi_shank) - hip, *JOINT_RANGES["knee"])
-        ankle = np.clip((FOOT_REST_ANG - phi_foot) - hip - knee, *JOINT_RANGES["ankle"])
+        hip = THIGH_REST_ANG - phi_thigh
+        knee = (SHANK_REST_ANG - phi_shank) - hip
+        ankle = (FOOT_REST_ANG - phi_foot) - hip - knee
+        if clip:
+            hip = np.clip(hip, *JOINT_RANGES["hip"])
+            knee = np.clip(knee, *JOINT_RANGES["knee"])
+            ankle = np.clip(ankle, *JOINT_RANGES["ankle"])
 
         out[f"hip_{side}"] = hip
         out[f"knee_{side}"] = knee

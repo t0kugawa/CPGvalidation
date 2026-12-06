@@ -136,8 +136,13 @@ def plot_rat_summary(result, path):
     x = np.arange(2)
     ax.bar(x - 0.2, [result["duty"][s]["rat"] for s in SIDES], 0.4, label="rat")
     ax.bar(x + 0.2, [result["duty"][s]["model"] for s in SIDES], 0.4, label="model")
+    for i, s in enumerate(SIDES):
+        cyc = np.asarray(result["duty"][s]["rat_cycles"], dtype=float)
+        if cyc.size:
+            ax.vlines(i - 0.2, np.percentile(cyc, 10), np.percentile(cyc, 90),
+                      color="k", lw=1)
     ax.set_xticks(x, list(SIDES))
-    ax.set_title("Duty factor")
+    ax.set_title("Duty factor (per cycle)")
     ax.set_ylim(0, 1)
 
     ax = fig.add_subplot(gs[0, 1])
