@@ -70,6 +70,22 @@ activity.
 - **Gait reading:** the two legs should settle into in-phase (synchronous) stepping. This
   would contradict the validated anti-phase bilateral pattern and needs a separate decision.
 
+### 3.5 Result
+
+`start_mode="bs"`, `bs_kick_rate=200`, `bs_kick_ms=60`, 5000 ms, seed 3:
+
+| Metric | DC baseline | BS-200 kick |
+|---|---|---|
+| SOL/TA corr L | -0.52 | -0.625 |
+| SOL/TA corr R | -0.61 | -0.621 |
+| cycles L / R | 6 / 6 | 6 / 6 |
+| contact duty L / R | 0.43 / 0.38 | 0.353 / 0.376 |
+| corr_LR (leg drives) | -0.37 | -0.525 |
+| ankle corr L/R | -0.13 | -0.231 |
+
+The biological BS start matches or beats the DC kick, so it is adopted. Kick rates 400 Hz
+and 800 Hz were worse (see `runs/pi/bs_kick_*.csv`).
+
 ## 4. Task 2 — STDP port
 
 ### 4.1 Reference implementation (`tinycpg/cpg_2legs_fast.py`)
@@ -115,6 +131,57 @@ Plastic projections in the reference:
 - CUT → RG-E STDP can potentiate during stance and distort the approved CUT gain. A
   validation run must compare the static and plastic models side by side.
 
+### 4.4 Implementation finding: `poisson_generator` is per-target
+
+NEST's `poisson_generator` emits an **independent** Poisson train on **each outgoing
+connection**. Two spike recorders attached to the same generator see different trains
+(213 vs 223 spikes in 2 s at 100 Hz). Consequences for this model:
+
+- The approved "45 BS generators at 60 Hz, all-to-all to 100 RG" is therefore 4500
+  independent trains, not 45 shared ones. The BS population has no common-mode
+  component.
+- `stdp_synapse` cannot take a device as its presynaptic node, so BS STDP requires a
+  `parrot_neuron` relay.
+- A **shared** relay (one parrot per BS unit, broadcasting to all RG) changes the input
+  statistics to 45 correlated trains per pool. That degrades the gait consistently
+  across seeds: `corr_L/R` about -0.1 to -0.2 instead of -0.6, contact duty about 0.5
+  instead of 0.36, `corr_LR` about -0.28 instead of -0.52. Re-scaling the weight
+  (`bs_w` 4-8 pA) and the probability (`p=0.35`, `w=22.9`) does not restore the direct
+  values, so the difference is the input correlation structure, not the gain.
+- A **per-target** relay (one parrot per BS-unit/target pair, `bs_per_target=True`)
+  reproduces the direct model exactly, because each parrot still receives its own
+  independent Poisson train. Seed 3, 5 s, BS-200 kick: `corr_L/R -0.644/-0.633`, 6/6
+  cycles, duty 0.364/0.378, `corr_LR -0.505`, ankle corr -0.220, stride 0.061/0.060 m
+  (direct baseline: -0.625/-0.621, 6/6, 0.353/0.376, -0.525, -0.231, 0.062/0.060).
+  This is the adopted BS-STDP wiring: Poisson sources, no timer, gait unchanged.
+- Parrot latency is exact (measured: output = input + connection delay), so the relay
+  contributes only the configured delay.
+
+Resolution scaling is not needed once the per-target relay is used.
+
+### 4.5 Earlier measurement bug (corrected)
+
+The first relay experiments used `relay_cut=False`, and `add_cut` then connected the
+CUT projection from `rg_e` to itself (`w=30, p=0.35`, 1180 synapses) instead of from the
+CUT Poisson pool. That self-excitation latched RG-E at about 4 kHz and invalidated the
+early relay comparisons. After the fix the direct model reproduces the validated
+baseline at every seed (1, 2, 3, 4) and the relay conclusions above hold.
+
+### 4.6 Result (5 s, seed 3, BS-200 kick, per-target relay)
+
+| Metric | Static baseline | STDP |
+|---|---|---|
+| SOL/TA corr L / R | -0.625 / -0.621 | -0.595 / -0.620 |
+| cycles L / R | 6 / 6 | 6 / 6 |
+| contact duty L / R | 0.353 / 0.376 | 0.353 / 0.371 |
+| corr_LR | -0.525 | -0.509 |
+| ankle corr L/R | -0.231 | -0.221 |
+| stride L / R | 0.062 / 0.059 m | 0.062 / 0.059 m |
+
+Plastic weights stay bounded over 5 s: BS 7.99 → 8.11 pA (E, L side), CUT 29.96 → 30.47 pA;
+no runaway and no change of the gait. The per-target relay costs one extra parrot per
+BS-unit/target pair (18 000 parrots in total) and a 5 s run takes about 127 s wall time.
+
 ## 5. Task 3 — Rat distribution fit (blocked)
 
 ### 5.1 What is in `data/`
@@ -127,17 +194,18 @@ Plastic projections in the reference:
 - `data/zenodo/` — Fujiki et al. 2026, split-belt treadmill, 5 rats.
   - 3D marker trajectories (IC, GT, KN, EA, MH) at 500 Hz.
   - `StatisticalDataTable.csv`: duty factor, double support, step length, stride length,
-    synergy contributions (1525 cycles).
+    synergy contributions (1525 cycles across all conditions; 490 tied-belt cycles are
+    used as the reference).
   - Temporal (300-point) and spatial (4-component) synergy tables.
 
-Measured rat ranges from `StatisticalDataTable.csv`:
+Measured tied-belt rat values from `rat_reference.locomotion_targets()` (n = 490):
 
 | Parameter | Mean (L/R) | SD (L/R) |
 |---|---|---|
-| duty factor | 0.663 / 0.682 | 0.101 / 0.089 |
-| double support (ms) | 157 / 157 | 75 / 84 |
-| step length (mm) | 92.4 / 91.1 | 16.0 / 16.6 |
-| stride length (mm) | 109.3 / 106.8 | 11.3 / 12.7 |
+| duty factor | 0.661 / 0.678 | 0.074 / 0.062 |
+| double support (ms) | 169.4 / 168.3 | 73.2 / 69.5 |
+| step length (mm) | 92.4 / 89.7 | 13.0 / 14.8 |
+| stride length (mm) | 110.1 / 108.0 | 9.4 / 11.1 |
 
 ### 5.2 What the model already records
 
@@ -146,20 +214,61 @@ Measured rat ranges from `StatisticalDataTable.csv`:
 compute duty factor (`mean(contact)`), cycle frequency (from `drive`/`ankle` peaks), ankle
 angle range and waveform, and left/right phase.
 
-### 5.3 Candidate comparisons (PI to choose)
+### 5.3 Comparisons (PI chose all four)
 
-1. **Duty factor distribution** — model `contact` vs rat `LH/RH_duty_factor`
-   (histogram/violin + KS test). The model is currently ≈ 0.40 vs rat ≈ 0.67, so this is
-   the most informative mismatch.
-2. **Cycle frequency / stride length** — model step period and foot excursion vs rat
-   `stride_length` at the matching treadmill speed.
-3. **Ankle angle waveform** — model `ankle` vs ankle angle reconstructed from the zenodo
-   markers (EA–KN–GT), normalized to phase.
-4. **Temporal synergy shape** — model pelvis/thigh/shank/foot angles vs
-   `*TemporalSynergy*Table.csv` (needs the model to log all four segment angles).
+1. **Duty factor distribution** — model `contact` vs rat `LH/RH_duty_factor`.
+2. **Duty factor + stride length** — joint scatter of the two.
+3. **Ankle waveform** — model ankle vs the ankle reconstructed from the zenodo markers.
+4. **Temporal synergy** — model segment elevations vs `*TemporalSynergy*Table.csv`.
 
-The plot format also needs a decision: overlay of distributions, a fit/error sweep over one
-model parameter, or a single summary figure with KS/earth-mover distances.
+### 5.4 Implementation (`model/rat_fit.py`, `model/rat_reference.py`)
+
+`model/rat_reference.py` reads the zenodo tables only: tied-belt locomotion targets, the
+per-cycle joint angles reconstructed from the IC/GT/KN/EA/MH markers of the 12 m/min tied
+trials, and the published temporal/spatial synergy components.
+
+`model/rat_fit.py` reads a run log (CSV or H5) and compares:
+
+- **Phase:** both sides are cut into cycles at stance onset. The model uses the logged
+  contact force (> 0.5 N, gaps under 150 ms bridged); the rat uses the metatarsal-head
+  marker crossing a low threshold (5-95 percentile based). This is the published
+  locomotor phase convention and removes the foot-lowest ambiguity (the rat's lowest
+  marker point is at push-off, the rig's is mid-stance).
+- **Segment elevations:** with every hinge about +y, the model's elevations are the
+  negative cumulative joint angles (`pelvis = 0, thigh = -hip, shank = -hip-knee,
+  foot = -hip-knee-ankle`); the model ankle in rat convention is `-ankle`.
+- **Synergy:** per-cycle PCA over the four elevation signals, temporal components
+  averaged after sign alignment; compared to the rat tables with a sign flip and a
+  circular shift allowed (both are arbitrary in PCA), reporting the best |r|.
+- **Duty / stride:** duty from the contact fraction (`t >= 0.5 s`), stride from the
+  foot_x peak-to-peak.
+
+### 5.5 Results (5 s validation run, seed 3, BS-200 kick)
+
+| Metric | Model L / R | Rat L / R |
+|---|---|---|
+| duty factor | 0.353 / 0.376 | 0.661 / 0.678 |
+| stride length | 61.6 / 59.3 mm | 110.1 / 108.0 mm |
+| ankle waveform r (stance-aligned) | 0.32 / 0.17 | — |
+| ankle waveform best-shift \|r\| | 0.80 / 0.77 | — |
+| temporal synergy 1 \|r\| | 0.94 / 0.94 | — |
+| temporal synergy 2 \|r\| | 0.74 / 0.78 | — |
+| synergy 1/2 contribution | 0.96 / 0.04 | 0.89 / 0.11 |
+
+Findings:
+
+- **Temporal synergy shape matches the rat well** (synergy 1 |r| ≈ 0.94), and the model
+  is even more dominated by one synergy (0.96 vs 0.89), i.e. the intra-limb coordination
+  is qualitatively rat-like.
+- **The ankle waveform is a saturated square wave** (the joint runs into its 0.19/1.10
+  rad limits each cycle): the stance-aligned correlation is only 0.3, and the shape only
+  matches after a large phase shift. This is the known mechanical-limit/decoder issue
+  recorded in the main design doc §9, now quantified.
+- **Duty factor and stride length are far from the rat** (0.36 vs 0.66; 61 mm vs 110 mm):
+  the single-joint ankle CPG on the servoed rig produces a swing-dominated step. Fitting
+  this would change stance control, i.e. it is a conceptual change for the PI to approve.
+
+Plots: `runs/validation/plots/task3_*.png`; numbers: `runs/validation/plots/task3_summary.txt`.
 
 ## 6. Task 4 — STDP restores the circuit after injury
 
@@ -208,20 +317,59 @@ counterpart of the same injury model.
 - A 5 s run may be too short for measurable STDP; the recovery run needs a longer horizon
   (e.g. 60–120 s) while keeping the 5 s gait validation separate.
 
-## 7. Open questions for the PI
+### 6.4 PI decision on the protocol horizon (2026-12-06, follow-up)
 
-1. **Task 1:** does "stabilise into synchronous activity" mean balanced bilateral BS
-   (proposed) or in-phase leg stepping (would change the approved anti-phase pattern)?
-2. **Task 2:** port only CUT→RG-E and BS→RG-E/F (proposed), or also add the optional
-   Ia→RG-E/F projection from the reference?
-3. **Task 2:** keep our current weights as the STDP initial condition, or adopt the
-   reference lognormal initialisation (mean 22 pA, CV ≈ 0.5) and re-calibrate?
-4. **Task 3:** which comparison and plot format (duty factor, cycle/stride, ankle waveform,
-   synergy), and should "fit" mean an overlay or a parameter sweep that minimises the
-   distance to the rat distribution?
-5. **Task 4:** is a partial injury (10% spared BS→RG) acceptable, or does the PI want the
-   acute complete lesion (0%) with restoration driven by afferents/intrinsic plasticity
-   instead of STDP?
+The reference learning rate (`lambda=0.001`) recovers the injured BS→RG weight to only
+~22% (E) and ~13% (F) of intact after 21 s, and the growth decelerates; extrapolating
+gives ~130 s to 90% for E and ~400 s for F. The PI's instruction: **extend the simulated
+time** and **treat STDP as an abstract plasticity rule** — "recovery in reality takes
+weeks; we may play with the STDP parameters just to show that plasticity at these CPG
+sites restores activity after injury, without claiming biological realism." Static and
+STDP runs stay separate modes.
+
+Implementation: `lambda_bs=0.01` and `Wmax_BS=9 pA` (a ceiling just above the intact 8 pA
+weight, so the restored projection cannot run away to the reference 30 pA and destroy the
+gait). CUT STDP keeps the reference `lambda=0.001`. Protocol: 60 s, injury at 3 s,
+per-second exact weight snapshots (`weights_snap.csv`).
+
+### 6.5 Results
+
+`runs/pi/injury24` (reference rate, 24 s): L/R ratio after injury 0.107 → 0.216 (E) and
+0.099 → 0.131 (F); the gait does not recover — the injured side is silent ~60% of the time
+and the contralateral anti-phase correlation decays from -0.60 to -0.02 by 18–24 s.
+
+`runs/pi/injury60` (demonstration rate, 60 s) and `runs/pi/injury60_static` (no STDP
+control) are the delivered protocol; the recovery figure is produced by
+`generate_plots.py` from `weights_snap.csv` and `run.csv` alone.
+
+## 7. Decisions (PI answers, 2026-12-06)
+
+1. **Task 1 — synchronous activity:** balanced bilateral BS. After the kick both BS pools
+   return to 60 Hz and the network keeps the approved anti-phase leg pattern. No change to
+   D22's anti-phase target.
+2. **Task 2 — STDP scope:** port CUT→RG-E and BS→RG-E/F only. Do not add Ia→RG in this
+   task; the approved Ia pathway has no Ia→RG projection.
+3. **Task 2 — initial weights:** keep the current weights (CUT `p=0.35, w=30`; BS
+   all-to-all, `w=8`) as the STDP initial condition, with `Wmax` in pA. No full
+   re-calibration.
+4. **Task 3 — comparisons:** do all four: duty factor, duty factor + stride length, ankle
+   waveform, and temporal synergy. The synergy panel requires logging pelvis/thigh/shank/
+   foot angles from the rig.
+5. **Task 4 — injury:** partial injury, BS→RG weight reduced to 10% of intact on one side.
+   STDP must potentiate it back to ≥ 90% of intact.
+6. **Task 4 — horizon and STDP parameters:** extend the simulated time; STDP is an
+   abstract plasticity rule (real recovery takes weeks), so the parameters may be tuned to
+   demonstrate restoration. Static and STDP remain separate modes. Adopted:
+   `lambda_bs=0.01`, `Wmax_BS=9 pA`, 60 s protocol (see §6.4).
+
+### 7.1 Deliverables
+
+- `run.py` — the single entry point (static or `--stdp`, BS or DC start, optional injury,
+  optional render). Writes `run.csv`, `run.h5`, `summary.json`, and for plastic runs
+  `weights.csv` (short runs) / `weights_snap.csv` (injury runs).
+- `generate_plots.py` — the single plotting entry point; reads only the logs and writes
+  the Task 3 figures, STDP weight traces and the injury recovery figure.
+- Acceptance artifact: `runs/validation/` (5 s run + `render.mp4` + plots).
 
 ## 8. References
 

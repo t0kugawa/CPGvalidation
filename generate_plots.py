@@ -1,10 +1,240 @@
 #!/usr/bin/env python3
-"""Generate diagnostic plots for a test run."""
+"""Single plotting entry point: read a run log and write the report figures.
+
+The script never re-simulates; it only reads ``run.csv``/``run.h5`` (plus the
+optional ``weights.csv`` and ``weights_snap.csv``) and the rat reference tables.
+
+Usage:
+    python generate_plots.py runs/pi/stdp
+"""
+import argparse
+import json
+import os
 import sys
-from persona.validation import load_and_plot_all
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if BASE_DIR not in sys.path:
+    sys.path.insert(0, BASE_DIR)
+
+import matplotlib  # noqa: E402
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from model import rat_fit as F  # noqa: E402
+from model import rat_reference as R  # noqa: E402
+
+SIDES = ("L", "R")
+
+
+def _save(fig, path):
+    fig.tight_layout()
+    fig.savefig(path, dpi=140)
+    plt.close(fig)
+    print("saved", path)
+
+
+def plot_diagnostics(run, path):
+    t = run["t_ms"].to_numpy() / 1000.0
+    fig, axes = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
+    for s in SIDES:
+        axes[0].plot(t, run[f"drive_E_{s}"], label=f"E_{s} (SOL)")
+        axes[0].plot(t, run[f"drive_F_{s}"], "--", label=f"F_{s} (TA)")
+        axes[1].plot(t, run[f"ankle_{s}"], label=f"ankle {s}")
+        axes[2].plot(t, run[f"contact_{s}"], label=f"contact {s}")
+    axes[0].set_ylabel("MN drive")
+    axes[1].set_ylabel("ankle angle (rad)")
+    axes[2].set_ylabel("contact force (N)")
+    axes[2].set_xlabel("time (s)")
+    for ax in axes:
+        ax.legend(loc="upper right", fontsize=8, ncol=4)
+        ax.grid(alpha=0.3)
+    fig.suptitle("CPG output and contact")
+    _save(fig, path)
+
+
+def plot_duty_factor(result, path):
+    targets = R.locomotion_targets()
+    fig, ax = plt.subplots(figsize=(5, 4))
+    x = np.arange(len(SIDES))
+    rat = [targets["duty_factor"][s] for s in SIDES]
+    rat_sd = [targets["duty_factor"][f"sd_{s}"] for s in SIDES]
+    model = [result["duty_factor"][s]["model"] for s in SIDES]
+    ax.bar(x - 0.2, rat, 0.4, yerr=rat_sd, capsize=4, label="rat (tied belt)")
+    ax.bar(x + 0.2, model, 0.4, label="model")
+    ax.set_xticks(x, [f"{s} side" for s in SIDES])
+    ax.set_ylabel("duty factor")
+    ax.set_title("Duty factor: model vs rat")
+    ax.legend()
+    ax.grid(axis="y", alpha=0.3)
+    _save(fig, path)
+
+
+def plot_duty_stride(result, path):
+    stats = pd.read_csv(R.STATS_CSV)
+    stats = stats[stats["condition"].astype(str).str.lower() == "tied"]
+    fig, ax = plt.subplots(figsize=(6, 4))
+    for side, tag in (("L", "LH"), ("R", "RH")):
+        ax.scatter(stats[f"{tag}_duty_factor"], stats[f"{tag}_stride_length"],
+                   s=10, alpha=0.35, label=f"rat {side} cycles")
+        ax.scatter(result["duty_factor"][side]["model"],
+                   result["stride_mm"][side]["model"], marker="*", s=220,
+                   edgecolor="k", label=f"model {side}")
+    ax.set_xlabel("duty factor")
+    ax.set_ylabel("stride length (mm)")
+    ax.set_title("Duty factor vs stride length")
+    ax.legend(fontsize=8)
+    ax.grid(alpha=0.3)
+    _save(fig, path)
+
+
+def plot_ankle(result, path):
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
+    for ax, s in zip(axes, SIDES):
+        a = result["ankle"][s]
+        phase = a["phase"]
+        ax.plot(phase, a["rat_mean"], label="rat mean")
+        ax.fill_between(phase, a["rat_mean"] - a["rat_sd"],
+                        a["rat_mean"] + a["rat_sd"], alpha=0.2)
+        ax.plot(phase, a["model_mean"], label="model mean")
+        ax.fill_between(phase, a["model_mean"] - a["model_sd"],
+                        a["model_mean"] + a["model_sd"], alpha=0.2)
+        ax.set_title(f"ankle {s}: stance-aligned r = "
+                     f"{a['corr_zero_shift']:.2f} (best-shift |r| {abs(a['corr']):.2f})")
+        ax.set_xlabel("phase (cycle from stance onset)")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=8)
+    axes[0].set_ylabel("ankle angle (rat convention, rad)")
+    _save(fig, path)
+
+
+def plot_synergy(result, path):
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
+    phase = np.linspace(0.0, 1.0, 300, endpoint=False)
+    for ax, s in zip(axes, SIDES):
+        syn = result["synergy"][s]
+        for k, match in enumerate(syn["matches"], start=1):
+            model = syn["model_temporal"][k - 1]
+            rat = syn[f"rat_temporal_{k}"]
+            shift = match["shift_points"]
+            ax.plot(phase, _z(rat), color=f"C{k - 1}", label=f"rat syn {k}")
+            ax.plot(phase, _z(np.roll(model, shift)), "--",
+                    color=f"C{k - 1}", alpha=0.8,
+                    label=f"model syn {k} (|r|={abs(match['corr']):.2f})")
+        ax.set_title(f"{s} side temporal synergy")
+        ax.set_xlabel("phase")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=7)
+    axes[0].set_ylabel("normalised component")
+    _save(fig, path)
+
+
+def _z(x):
+    x = np.asarray(x, dtype=float)
+    sd = np.std(x)
+    return (x - np.mean(x)) / sd if sd > 0 else x - np.mean(x)
+
+
+def plot_weights(run_dir, path):
+    wpath = os.path.join(run_dir, "weights.csv")
+    if not os.path.exists(wpath):
+        return
+    df = pd.read_csv(wpath)
+    fig, ax = plt.subplots(figsize=(7, 4))
+    for proj, g in df.groupby("projection"):
+        g = g.sort_values("time_ms")
+        ax.plot(g["time_ms"] / 1000.0, g["mean_weight"], label=proj)
+    ax.set_xlabel("time (s)")
+    ax.set_ylabel("mean weight (pA)")
+    ax.set_title("Plastic weights (changed synapses)")
+    ax.legend(fontsize=7)
+    ax.grid(alpha=0.3)
+    _save(fig, path)
+
+
+def plot_injury(run_dir, path):
+    spath = os.path.join(run_dir, "weights_snap.csv")
+    if not os.path.exists(spath):
+        return
+    df = pd.read_csv(spath)
+    pivot = df.pivot_table(index="time_ms", columns="projection",
+                           values="mean_weight", aggfunc="mean").sort_index()
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4))
+    for kind in ("rge", "rgf"):
+        for s in SIDES:
+            axes[0].plot(pivot.index / 1000.0, pivot[f"bs_{kind}_{s}"],
+                         label=f"{kind} {s}")
+    axes[0].set_xlabel("time (s)")
+    axes[0].set_ylabel("mean weight (pA)")
+    axes[0].set_title("BS->RG weights")
+    axes[0].legend(fontsize=7)
+    base = pivot.iloc[0]
+    for kind in ("rge", "rgf"):
+        ratio = (pivot[f"bs_{kind}_L"] / pivot[f"bs_{kind}_R"]) / \
+                (base[f"bs_{kind}_L"] / base[f"bs_{kind}_R"])
+        axes[1].plot(pivot.index / 1000.0, ratio, label=f"{kind} L/R")
+    axes[1].axhline(0.9, ls=":", color="k", label="90% of intact")
+    axes[1].set_xlabel("time (s)")
+    axes[1].set_ylabel("injured / intact (normalised)")
+    axes[1].set_title("Recovery of the injured side")
+    axes[1].legend(fontsize=7)
+    for ax in axes:
+        ax.grid(alpha=0.3)
+    _save(fig, path)
+
+
+def summarise(result):
+    lines = []
+    for s in SIDES:
+        d = result["duty_factor"][s]
+        st = result["stride_mm"][s]
+        a = result["ankle"][s]
+        syn = result["synergy"][s]
+        lines.append(
+            f"{s}: duty {d['model']:.3f} (rat {d['rat']:.3f}+-{d['rat_sd']:.3f})  "
+            f"stride {st['model']:.1f} mm (rat {st['rat']:.1f}+-{st['rat_sd']:.1f})  "
+            f"ankle r(stance) {a['corr_zero_shift']:.2f} |r|best {abs(a['corr']):.2f}  "
+            f"syn1 |r| {abs(syn['matches'][0]['corr']):.2f} syn2 |r| "
+            f"{abs(syn['matches'][1]['corr']):.2f}")
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("run", help="run directory, or the CSV/H5 log itself")
+    p.add_argument("--out", default=None, help="plot directory")
+    args = p.parse_args(argv)
+
+    log = args.run
+    run_dir = log if os.path.isdir(log) else os.path.dirname(os.path.abspath(log))
+    if os.path.isdir(log):
+        for name in ("run.h5", "run.csv"):
+            if os.path.exists(os.path.join(log, name)):
+                log = os.path.join(log, name)
+                break
+        else:
+            raise SystemExit(f"no run.h5/run.csv in {log}")
+    out = args.out or os.path.join(run_dir, "plots")
+    os.makedirs(out, exist_ok=True)
+
+    run = F.load_run(log)
+    result = F.compare(log)
+    plot_diagnostics(run, os.path.join(out, "diagnostics.png"))
+    plot_duty_factor(result, os.path.join(out, "task3_duty_factor.png"))
+    plot_duty_stride(result, os.path.join(out, "task3_duty_stride.png"))
+    plot_ankle(result, os.path.join(out, "task3_ankle_waveform.png"))
+    plot_synergy(result, os.path.join(out, "task3_synergy.png"))
+    plot_weights(run_dir, os.path.join(out, "stdp_weights.png"))
+    plot_injury(run_dir, os.path.join(out, "injury_recovery.png"))
+
+    summary = summarise(result)
+    print(summary)
+    with open(os.path.join(out, "task3_summary.txt"), "w") as fh:
+        fh.write(summary + "\n")
+
 
 if __name__ == "__main__":
-    output_dir = sys.argv[1] if len(sys.argv) > 1 else "test_results/baseline_v2_30s"
-    print(f"Generating plots for {output_dir}...")
-    load_and_plot_all(output_dir)
-    print("✓ All plots generated successfully")
+    main()

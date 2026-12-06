@@ -87,14 +87,25 @@ allowed to restore the rhythm or whether residual BS drive is required.
 ## Known open issues (from bilateral validation)
 
 1. **Ankle saturation.** The decoded ankle command saturates at the 0.2–1.1 rad bounds
-   (bang-bang actuation). Need a smoother decode or rate limits.
+   (bang-bang actuation). Need a smoother decode or rate limits. Quantified by the task-3
+   ankle waveform comparison (stance-aligned r ≈ 0.3).
 2. **L/R MN asymmetry.** Open-loop MN rates differ (~33 vs 26 Hz). The closed loop hides it,
    but the asymmetry should be removed or explained.
 3. **Low RG rate.** RG fires at ~1.5 Hz, which forced the V-cell relay gain to 8. A higher
    intrinsic RG rate would make the relay less extreme.
-4. **Temporary vs repo code.** The working bilateral harness lives in the temp directory
-   (`closed_loop_bilateral.py`, `bilateral_cpg2.py`, `plot_bilateral.py`,
-   `summarize_bilateral.py`). It must be ported into `run.py` / `generate_plots.py` and the
-   `model/` package so the repo is the single source of truth.
+4. ~~**Temporary vs repo code.**~~ Resolved: the harness is now `model/bilateral.py`, and
+   `run.py` / `generate_plots.py` are the single entry points with CSV+H5 logs.
 5. **Stale skeleton.** `t2xcpg/` is an incomplete skeleton and `model/ia.py`, `model/ib.py`
-   are empty placeholders; consolidate or remove once the harness is ported.
+   are empty placeholders; consolidate or remove later.
+
+## Status (2026-12-06, end of day)
+
+| Task | Status | Outcome |
+|---|---|---|
+| 1. Motor Cortex through BS | done | BS-200 kick (200 Hz, 60 ms on the leading flexor) matches or beats the DC start: corr -0.625/-0.621, 6/6 cycles, duty 0.353/0.376. |
+| 2. STDP port | done | CUT→RG-E and BS→RG-E/F plastic, per-target parrot relay keeps the BS Poisson statistics; 5 s gait unchanged, weights bounded (BS 8.0→8.1, CUT 30.0→30.6). |
+| 3. Rat comparisons | done | Four comparisons implemented and plotted; synergy 1 |r| ≈ 0.94, ankle waveform is a saturated square wave, duty 0.36 vs 0.66 and stride 61 vs 110 mm. |
+| 4. Injury restoration | in progress | 24 s at the reference rate recovers 13–22% only; 60 s demonstration protocol (`lambda_bs=0.01`, `Wmax_BS=9`, injury at 3 s) plus a static control are the delivered runs. |
+
+Entry points: `python run.py ...` and `python generate_plots.py <run dir>`. See
+`2026-12-06-pi-tasks-design.md` §4.4–4.6, §5.4–5.5, §6.4–6.5 for the evidence.
