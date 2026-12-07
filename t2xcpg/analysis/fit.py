@@ -376,8 +376,23 @@ def rat_cycle_profiles(side, n_points=N_PHASE, name="ankle", max_trials=8, fract
     return prof[name]
 
 
-def compare(run_path, t0_ms=500.0, n_points=N_PHASE):
+def _phantom_columns(run):
+    out = run.copy()
+    for side in ("L", "R"):
+        for name in ("contact", "foot_x", "foot_z", "ankle", "hip", "knee"):
+            src = f"{name}_ref_{side}"
+            if src not in out.columns:
+                raise KeyError(f"missing phantom column {src}")
+            out[f"{name}_{side}"] = out[src]
+    return out
+
+
+def compare(run_path, t0_ms=500.0, n_points=N_PHASE, source="model"):
     run = load_run(run_path)
+    if source == "phantom":
+        run = _phantom_columns(run)
+    elif source != "model":
+        raise ValueError(f"unknown source {source!r}")
     t = run["t_ms"].to_numpy(dtype=float)
     dt = float(np.median(np.diff(t))) if len(t) > 1 else 10.0
     out = {

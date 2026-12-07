@@ -332,6 +332,18 @@ def main(argv=None):
     print(summary)
     with open(os.path.join(out, "task3_summary.txt"), "w") as fh:
         fh.write(summary + "\n")
+    if "contact_ref_L" in run.columns:
+        phantom = F.compare(log, source="phantom")
+        reports.plot_rat_summary(
+            phantom,
+            os.path.join(out, "report4_phantom_comparison.png"),
+            label="phantom",
+            title="Phantom (dataset replay) vs rat - all compared parameters",
+        )
+        psummary = summarise(phantom)
+        print("\n".join("phantom " + line for line in psummary.splitlines()))
+        with open(os.path.join(out, "phantom_summary.txt"), "w") as fh:
+            fh.write(psummary + "\n")
 
 
 if __name__ == "__main__":

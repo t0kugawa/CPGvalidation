@@ -445,11 +445,51 @@ mechanical limits (the separate drive/decoder issue already noted).
 
 - Every population and decoded signal is logged per control step to CSV and H5.
 - Minimum logged series: RG-E/F rates, In-E/F rates, MN-E/F rates, decoded drives, CUT/Ia/Ib
-  rates, ankle angles, contact force.
+  rates, ankle angles, contact force. When the phantom runs, its `*_ref_*` columns are logged
+  in the same long table.
 - `generate_plots.py` reads the CSV/H5 logs only; it must not re-simulate.
 - The 5-second validation run plus render is the acceptance artifact.
 
-## 11. Decisions log
+## 11. Dataset-driven target phantom
+
+The rat gap that could not be closed by tuning is the absolute ankle posture under contact
+(1.92/1.93 rad in the rig vs 0.97/1.24 rad in the rat; D27, D28). The reference value
+therefore comes from a physical replay of the dataset, not from a number.
+
+- The phantom is a **separate `MjModel`** (`t2xcpg/rig/phantom.xml`, class
+  `t2xcpg/rig/phantom.py`) with its own plane (`treadmill_ref`), its own pelvis mocap bodies
+  and its own limb copies (`*_ref_L/R`). It is stepped once per control tick alongside the
+  main model, with the same `dt` and the same tied-belt surface velocity. It is never part
+  of `rig/model.xml`: adding phantom bodies to the main scene caused the main feet to lose
+  contact (`ncon` 2 -> 0).
+- Segment lengths are scaled to the dataset means (thigh 30.49 / shank 35.50 / foot
+  21.54 mm) and the ground sits at lab-frame `z = 0` (`phantom_ground_z_m`).
+- Hip, knee and ankle are position servos (`kp=20`, `kv=0.20`; toe `kp=1`, `kv=0.02`,
+  `armature=0.005`) driven by one `RatA_x1p50_Lfast` trial, resampled to the control rate
+  and zero-phase smoothed (50 ms). A velocity feedforward (`phantom_ff_gain`) and a
+  per-frame pelvis-height offset keep the replay kinematically consistent: the offset is
+  computed from the planted part of each cycle, so the foot penetrates its own ground by
+  `phantom_plant_pen_m` (3.5 mm). Without this planting the replayed foot floats and the
+  contact duty is ~0.46 instead of ~0.66.
+- Contact of the phantom is soft on purpose (`solref` `0.05 1` on the default geoms,
+  `0.1 1` on the plane) so the explicit integrator stays stable under the stiff stance
+  load.
+- Each tick logs `contact_ref_*`, `foot_x_ref_*`, `foot_z_ref_*`, `toe_x_ref_*`,
+  `ankle_ref_*`, `ankle_cmd_ref_*`, `hip_ref_*`, `knee_ref_*` to CSV and H5.
+  `fit.compare(..., source="phantom")` aliases these columns and runs the exact same
+  per-cycle pipeline as the model; `plots.py` writes `report4_phantom_comparison.png` and
+  `phantom_summary.txt` whenever the log contains phantom columns.
+- Validation (5 s, `--phantom-trial` on the RatA x1.50 trial): duty 0.664/0.681 (rat
+  0.661/0.678), stride 96.3/101.8 mm (rat 99.7/99.6), period 0.94/1.04 s (rat
+  1.01/1.00), implied speed 102/98 mm/s (rat 99/99), ankle waveform `r` 0.94/0.92,
+  synergy 1 `|r|` 1.00/0.99, synergy 2 `|r|` 0.92/0.98. Ankle tracking RMSE is 0.05 rad.
+  The phantom stance ankle sits at 0.85/0.94 rad vs the rat 0.97/1.24 rad: the replay
+  phase split and the servo lag account for the remaining offset, and the phantom is used
+  as a distribution target, not as an exact waveform copy.
+- Isolation check: a 5 s run with and without the phantom produces bit-identical main
+  columns (max abs difference 0.0).
+
+## 12. Decisions log
 
 | # | Decision | Rationale |
 |---|---|---|
@@ -481,8 +521,9 @@ mechanical limits (the separate drive/decoder issue already noted).
 | D26 | Rig limb rescaled to the rat reference: thigh 30.49 mm, shank 35.50 mm, foot 21.54 mm (mean of 70 tied-belt trials, both sides). | The original rig segments (34.2/36.9/22.4 mm) were 4-11 % longer than the rat. Applied at Leg construction; geoms, muscle attachment sites, CUT sites and spindle references scale with the bones. |
 | D27 | Ankle spring reference tuning (0.65 -> 1.15/1.20/1.25) was tested and rejected; reverted to 0.65. | 1.15 looked acceptable at 5 s (corr -0.57/-0.61, corr_LR -0.49) but degraded at 15 s (corr_LR -0.39, stride 45 mm, synergy 2 ~0.5); 1.20-1.25 put the absolute ankle inside the rat SD but collapsed the bilateral anti-phase (corr_LR -0.22). The 1.0 Hz / 0.45 / 0.40 reference was also rejected (stride 37 mm). The validated spring stays at 0.65 and the absolute ankle offset is reported as a rig property. |
 | D28 | Ankle decoder bias (SOL drive offset) tested 0.10-0.30 and not adopted (default 0). | 0.10-0.20 shifts the stance ankle from 1.92 to 1.60-1.86 rad at 5 s but the effect washes out by 15 s (1.85/1.92); 0.30 reaches the rat band only by destroying the rhythm (stride 24 mm). The stance posture is set by the digitigrade foot/contact mechanics, not by the CPG drive. The option stays in the code (`--decoder-bias`). |
+| D29 | The rat target is a dataset-driven phantom: a separate `MjModel` on its own ground, driven by one `RatA_x1p50_Lfast` trial at the same `dt` and belt speed, run in parallel with the main model. | Absolute ankle posture cannot be tuned into the rat band through the main rig (D27, D28). A separate model avoids the contact regression of earlier in-scene target limbs, leaves the main simulation bit-identical, and reproduces the rat distribution (duty, stride, period, speed, synergy) without a hand-tuned reference. |
 
-## 12. Open questions
+## 13. Open questions
 
 1. Whether the low RG firing rate (~1.5 Hz mean, ~11 Hz peak) needs a boost via stronger
    self-excitation or higher BS drive; any such change must preserve the 1.5 Hz period.
@@ -490,7 +531,7 @@ mechanical limits (the separate drive/decoder issue already noted).
    low RG burst may need a higher gain or a small tonic bias on the V-cell pools).
 3. Renshaw weight and whether `R ⊣ Ia-IN` is needed for the minimal model or only `R ⊣ MN`.
 
-## 13. References
+## 14. References
 
 - `tinycpg/cpg_2legs_fast.py` (git HEAD): Izhikevich presets and RG self-excitation
   topology; timer-driven, not reused as a model.

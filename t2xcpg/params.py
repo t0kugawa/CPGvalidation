@@ -52,6 +52,12 @@ PARAMS = {
     "limb_shank_m": 0.03550,                    # [m] shank (SD 0.0034)
     "limb_foot_m": 0.02154,                     # [m] foot (SD 0.0010)
 
+    # ── Target phantom (separate MuJoCo model) ──────────────────────────────
+    "phantom_ground_z_m": 0.0,                  # [m] phantom belt top in the mocap lab frame
+    "phantom_smooth_ms": 50.0,                  # [ms] zero-phase smoothing of the mocap replay
+    "phantom_ff_gain": 0.2,                     # [gain] velocity feedforward for the phantom servos
+    "phantom_plant_pen_m": 0.0035,              # [m] phantom foot penetration under its own ground
+
     # ── Reference gait kinematics ───────────────────────────────────────────
     "reference_freq_hz": 1.5,                   # [hz] reference cycle rate
     "reference_hip_offset_rad": -0.25,          # [rad] hip offset

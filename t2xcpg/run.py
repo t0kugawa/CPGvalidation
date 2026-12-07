@@ -99,6 +99,17 @@ def parse_args(argv=None):
         default=1000.0,
         help="weight snapshot period for injury runs (ms)",
     )
+    p.add_argument(
+        "--phantom-trial",
+        default=None,
+        help="mocap trial CSV that drives the target-limb phantom (separate MuJoCo model)",
+    )
+    p.add_argument(
+        "--phantom-ground-z",
+        type=float,
+        default=None,
+        help="phantom belt height in the mocap lab frame (m); default from params",
+    )
     return p.parse_args(argv)
 
 
@@ -144,6 +155,8 @@ def main(argv=None):
         weights_snap_ms=args.weights_snap_ms,
         video=video,
         camera=args.camera,
+        phantom_trial=args.phantom_trial,
+        phantom_ground_z=args.phantom_ground_z,
     )
     table = pd.read_csv(run_csv)
     write_h5(table, run_h5)

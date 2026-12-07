@@ -102,13 +102,13 @@ def plot_activity(run, path, threshold=0.5):
     print("saved", path)
 
 
-def plot_rat_summary(result, path):
+def plot_rat_summary(result, path, label="model", title=None):
     fig = plt.figure(figsize=(13, 8))
     gs = fig.add_gridspec(2, 3)
     ax = fig.add_subplot(gs[0, 0])
     x = np.arange(2)
     ax.bar(x - 0.2, [result["duty"][s]["rat"] for s in SIDES], 0.4, label="rat")
-    ax.bar(x + 0.2, [result["duty"][s]["model"] for s in SIDES], 0.4, label="model")
+    ax.bar(x + 0.2, [result["duty"][s]["model"] for s in SIDES], 0.4, label=label)
     for i, s in enumerate(SIDES):
         cyc = np.asarray(result["duty"][s]["rat_cycles"], dtype=float)
         if cyc.size:
@@ -118,7 +118,7 @@ def plot_rat_summary(result, path):
     ax.set_ylim(0, 1)
     ax = fig.add_subplot(gs[0, 1])
     ax.bar(x - 0.2, [result["stride"][s]["rat"] for s in SIDES], 0.4, label="rat")
-    ax.bar(x + 0.2, [result["stride"][s]["model"] for s in SIDES], 0.4, label="model")
+    ax.bar(x + 0.2, [result["stride"][s]["model"] for s in SIDES], 0.4, label=label)
     for i, s in enumerate(SIDES):
         ax.vlines(
             i - 0.2,
@@ -131,7 +131,7 @@ def plot_rat_summary(result, path):
     ax.set_title("Stride (body frame, mm)")
     ax = fig.add_subplot(gs[0, 2])
     ax.bar(x - 0.2, [result["speed"][s]["rat"] for s in SIDES], 0.4, label="rat")
-    ax.bar(x + 0.2, [result["speed"][s]["model"] for s in SIDES], 0.4, label="model")
+    ax.bar(x + 0.2, [result["speed"][s]["model"] for s in SIDES], 0.4, label=label)
     ax.set_xticks(x, list(SIDES))
     ax.set_title("Implied speed (mm/s)")
     phase = np.linspace(0.0, 1.0, 300, endpoint=False)
@@ -140,7 +140,7 @@ def plot_rat_summary(result, path):
         a = result["ankle"][s]
         ax.plot(phase, a["rat_mean"], label="rat")
         ax.fill_between(phase, a["rat_mean"] - a["rat_sd"], a["rat_mean"] + a["rat_sd"], alpha=0.2)
-        ax.plot(phase, a["model_mean"], label="model")
+        ax.plot(phase, a["model_mean"], label=label)
         ax.fill_between(
             phase, a["model_mean"] - a["model_sd"], a["model_mean"] + a["model_sd"], alpha=0.2
         )
@@ -159,7 +159,7 @@ def plot_rat_summary(result, path):
                 _z(model),
                 "--",
                 color=f"C{2 * k + j - 1}",
-                label=f"model {s}{j} (|r|={abs(m['corr']):.2f})",
+                label=f"{label} {s}{j} (|r|={abs(m['corr']):.2f})",
             )
     ax.set_title("Temporal synergy")
     ax.set_xlabel("phase")
@@ -168,7 +168,7 @@ def plot_rat_summary(result, path):
         a.grid(alpha=0.25)
         if a.get_legend_handles_labels()[0]:
             a.legend(fontsize=7)
-    fig.suptitle("Model vs rat - all compared parameters", fontsize=14)
+    fig.suptitle(title or f"{label.capitalize()} vs rat - all compared parameters", fontsize=14)
     fig.tight_layout()
     fig.savefig(path, dpi=140)
     plt.close(fig)

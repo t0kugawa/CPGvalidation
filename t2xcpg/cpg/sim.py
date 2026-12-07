@@ -56,6 +56,8 @@ def run(
     weights_csv=None,
     weights_snap_csv=None,
     weights_snap_ms=2000.0,
+    phantom_trial=None,
+    phantom_ground_z=None,
 ):
     stdp_cut = stdp if stdp_cut is None else stdp_cut
     stdp_bs = stdp if stdp_bs is None else stdp_bs
@@ -115,6 +117,12 @@ def run(
         raise ValueError(f"unknown start_mode {start_mode!r}")
     leg = Leg(dt_ms=DT)
     leg.reset()
+    phantom = None
+    if phantom_trial:
+        from t2xcpg.rig.phantom import Phantom
+
+        phantom = Phantom(phantom_trial, dt_ms=DT, ground_z=phantom_ground_z)
+        phantom.reset()
     renderer = None
     writer = None
     render_every = max(1, int(round(1000.0 / (render_fps * DT))))
@@ -172,6 +180,8 @@ def run(
                 t_ms=t,
             )
         )
+        if phantom is not None:
+            phantom.step()
         for s in SIDES:
             set_cut(pools[s], getattr(inp, f"cut_sites_{s}"))
             nest.SetStatus(
@@ -215,6 +225,16 @@ def run(
             row[f"ia_f_{s}"] = getattr(inp, f"ia_rate_F_{s}")
             row[f"ib_e_{s}"] = getattr(inp, f"ib_rate_E_{s}")
             row[f"ib_f_{s}"] = getattr(inp, f"ib_rate_F_{s}")
+            if phantom is not None:
+                po = phantom.out[s]
+                row[f"contact_ref_{s}"] = po["contact"]
+                row[f"foot_x_ref_{s}"] = po["foot_x"]
+                row[f"foot_z_ref_{s}"] = po["foot_z"]
+                row[f"toe_x_ref_{s}"] = po["toe_x"]
+                row[f"ankle_ref_{s}"] = po["ankle"]
+                row[f"ankle_cmd_ref_{s}"] = po["ankle_cmd"]
+                row[f"hip_ref_{s}"] = po["hip"]
+                row[f"knee_ref_{s}"] = po["knee"]
             for name in (
                 "rg_e",
                 "rg_f",
