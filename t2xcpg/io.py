@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Dict, Any
 
+
 @dataclass
 class CPGInput:
     cut_L: float = 0.0
@@ -40,8 +41,8 @@ class CPGInput:
     emg_F_L: float = 0.0
     emg_E_R: float = 0.0
     emg_F_R: float = 0.0
-    phase_L: str = 'stance'
-    phase_R: str = 'swing'
+    phase_L: str = "stance"
+    phase_R: str = "swing"
     applied_mus_E_L: float = 0.0
     applied_mus_F_L: float = 0.0
     applied_mus_E_R: float = 0.0
@@ -73,6 +74,7 @@ class CPGInput:
     knee_vel_m_R: float = 0.0
     hip_vel_m_R: float = 0.0
 
+
 @dataclass
 class CPGOutput:
     mus_E_L: float = 0.0
@@ -81,6 +83,7 @@ class CPGOutput:
     mus_F_R: float = 0.0
     t_ms: float = 0.0
     extra: Dict[str, Any] = field(default_factory=dict)
+
 
 class CPGAdapter(ABC):
 

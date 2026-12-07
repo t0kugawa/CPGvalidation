@@ -1,4 +1,5 @@
 import os
+
 os.environ.setdefault("MUJOCO_GL", "osmesa")
 import numpy as np
 import mujoco
@@ -6,11 +7,18 @@ from t2xcpg.io import CPGOutput, CPGInput
 from t2xcpg.rig.afferents import IaAfferent, IbAfferent, PlantarCut
 from t2xcpg.params import TREADMILL_PENETRATION_M
 from t2xcpg.params import PARAMS
-SIDES = ('L', 'R')
+
+SIDES = ("L", "R")
+
 
 class Leg:
 
-    def __init__(self, mujoco_cfg: str='rig/model.xml', render_fps: int=PARAMS['render_fps'], dt_ms: float=PARAMS['leg_dt_ms']):
+    def __init__(
+        self,
+        mujoco_cfg: str = "rig/model.xml",
+        render_fps: int = PARAMS["render_fps"],
+        dt_ms: float = PARAMS["leg_dt_ms"],
+    ):
         self.time_ms = 0.0
         self.frame = 0
         self.xml_path = mujoco_cfg
@@ -26,40 +34,114 @@ class Leg:
         self.physics_dt = self.model.opt.timestep
         self._belt_override = None
         self.belt_z = None
-        self.j_hip_m = {s: self._jid(f'hip_m_{s}') for s in SIDES}
-        self.j_knee_m = {s: self._jid(f'knee_m_{s}') for s in SIDES}
-        self.j_ankle_m = {s: self._jid(f'ankle_m_{s}') for s in SIDES}
-        self.j_toe_m = {s: self._jid(f'toe_m_jnt_{s}') for s in SIDES}
-        self.act_sol_m = {s: self._aid(f'sol_m_{s}') for s in SIDES}
-        self.act_ta_m = {s: self._aid(f'ta_m_{s}') for s in SIDES}
-        self.act_hip_m = {s: self._aid(f'hip_m_ctrl_{s}') for s in SIDES}
-        self.act_knee_m = {s: self._aid(f'knee_m_ctrl_{s}') for s in SIDES}
-        self.act_toe_m = {s: self._aid(f'toe_m_ctrl_{s}') for s in SIDES}
-        self.ten_sol = {s: self._tid(f'sol_tendon_m_{s}') for s in SIDES}
-        self.ten_ta = {s: self._tid(f'ta_tendon_m_{s}') for s in SIDES}
-        self.foot_bodies = {s: [mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, n) for n in (f'foot_m_{s}', f'toe_m_{s}')] for s in SIDES}
-        self.treadmill_gid = self._gid('treadmill')
-        self.model_pelvis = {s: mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, f'pelvis_m_{s}') for s in SIDES}
+        self.j_hip_m = {s: self._jid(f"hip_m_{s}") for s in SIDES}
+        self.j_knee_m = {s: self._jid(f"knee_m_{s}") for s in SIDES}
+        self.j_ankle_m = {s: self._jid(f"ankle_m_{s}") for s in SIDES}
+        self.j_toe_m = {s: self._jid(f"toe_m_jnt_{s}") for s in SIDES}
+        self.act_sol_m = {s: self._aid(f"sol_m_{s}") for s in SIDES}
+        self.act_ta_m = {s: self._aid(f"ta_m_{s}") for s in SIDES}
+        self.act_hip_m = {s: self._aid(f"hip_m_ctrl_{s}") for s in SIDES}
+        self.act_knee_m = {s: self._aid(f"knee_m_ctrl_{s}") for s in SIDES}
+        self.act_toe_m = {s: self._aid(f"toe_m_ctrl_{s}") for s in SIDES}
+        self.ten_sol = {s: self._tid(f"sol_tendon_m_{s}") for s in SIDES}
+        self.ten_ta = {s: self._tid(f"ta_tendon_m_{s}") for s in SIDES}
+        self.foot_bodies = {
+            s: [
+                mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, n)
+                for n in (f"foot_m_{s}", f"toe_m_{s}")
+            ]
+            for s in SIDES
+        }
+        self.treadmill_gid = self._gid("treadmill")
+        self.model_pelvis = {
+            s: mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, f"pelvis_m_{s}")
+            for s in SIDES
+        }
         self.model_mocap = {s: int(self.model.body_mocapid[self.model_pelvis[s]]) for s in SIDES}
         self.model_base_y = {s: float(self.model.body_pos[self.model_pelvis[s], 1]) for s in SIDES}
-        self.model_foot_geoms = {s: [gid for gid in range(self.model.ngeom) if int(self.model.geom_bodyid[gid]) in set(self.foot_bodies[s])] for s in SIDES}
+        self.model_foot_geoms = {
+            s: [
+                gid
+                for gid in range(self.model.ngeom)
+                if int(self.model.geom_bodyid[gid]) in set(self.foot_bodies[s])
+            ]
+            for s in SIDES
+        }
         self.cut_site_ids = {s: self._cut_site_ids(s) for s in SIDES}
-        self.cut_site_names = {s: tuple((mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_SITE, sid) for sid in self.cut_site_ids[s])) for s in SIDES}
-        self.cut_site_areas = {s: np.full(len(self.cut_site_ids[s]), PARAMS['cut_site_area']) for s in SIDES}
-        self.cut_site_density = {s: np.full(len(self.cut_site_ids[s]), PARAMS['cut_site_density']) for s in SIDES}
-        self.cut_plantar = {s: PlantarCut(self.cut_site_names[s], dt_ms=dt_ms, areas=self.cut_site_areas[s], density=self.cut_site_density[s]) for s in SIDES}
+        self.cut_site_names = {
+            s: tuple(
+                (
+                    mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_SITE, sid)
+                    for sid in self.cut_site_ids[s]
+                )
+            )
+            for s in SIDES
+        }
+        self.cut_site_areas = {
+            s: np.full(len(self.cut_site_ids[s]), PARAMS["cut_site_area"]) for s in SIDES
+        }
+        self.cut_site_density = {
+            s: np.full(len(self.cut_site_ids[s]), PARAMS["cut_site_density"]) for s in SIDES
+        }
+        self.cut_plantar = {
+            s: PlantarCut(
+                self.cut_site_names[s],
+                dt_ms=dt_ms,
+                areas=self.cut_site_areas[s],
+                density=self.cut_site_density[s],
+            )
+            for s in SIDES
+        }
         self._applied_muscles = {s: (0.0, 0.0) for s in SIDES}
         self._emg = {s: [0.0, 0.0] for s in SIDES}
         self.cut_afferent = {s: self.cut_plantar[s].afferents for s in SIDES}
-        self.ia_sol = {s: IaAfferent(l_0=PARAMS['leg_ia_sol_l0_m'], k_l=PARAMS['leg_ia_k_l'], k_v=PARAMS['leg_ia_k_v'], k_force=PARAMS['leg_ia_k_force'], r_base_hz=PARAMS['leg_ia_base_hz'], r_max_hz=PARAMS['leg_ia_max_hz']) for s in SIDES}
-        self.ia_ta = {s: IaAfferent(l_0=PARAMS['leg_ia_ta_l0_m'], k_l=PARAMS['leg_ia_k_l'], k_v=PARAMS['leg_ia_k_v'], k_force=PARAMS['leg_ia_k_force'], r_base_hz=PARAMS['leg_ia_base_hz'], r_max_hz=PARAMS['leg_ia_max_hz']) for s in SIDES}
-        self.ib_sol = {s: IbAfferent(k_force=PARAMS['leg_ib_k_force'], k_act=PARAMS['leg_ib_k_act'], r_base_hz=PARAMS['leg_ib_base_hz'], r_max_hz=PARAMS['leg_ib_max_hz']) for s in SIDES}
-        self.ib_ta = {s: IbAfferent(k_force=PARAMS['leg_ib_k_force'], k_act=PARAMS['leg_ib_k_act'], r_base_hz=PARAMS['leg_ib_base_hz'], r_max_hz=PARAMS['leg_ib_max_hz']) for s in SIDES}
+        self.ia_sol = {
+            s: IaAfferent(
+                l_0=PARAMS["leg_ia_sol_l0_m"],
+                k_l=PARAMS["leg_ia_k_l"],
+                k_v=PARAMS["leg_ia_k_v"],
+                k_force=PARAMS["leg_ia_k_force"],
+                r_base_hz=PARAMS["leg_ia_base_hz"],
+                r_max_hz=PARAMS["leg_ia_max_hz"],
+            )
+            for s in SIDES
+        }
+        self.ia_ta = {
+            s: IaAfferent(
+                l_0=PARAMS["leg_ia_ta_l0_m"],
+                k_l=PARAMS["leg_ia_k_l"],
+                k_v=PARAMS["leg_ia_k_v"],
+                k_force=PARAMS["leg_ia_k_force"],
+                r_base_hz=PARAMS["leg_ia_base_hz"],
+                r_max_hz=PARAMS["leg_ia_max_hz"],
+            )
+            for s in SIDES
+        }
+        self.ib_sol = {
+            s: IbAfferent(
+                k_force=PARAMS["leg_ib_k_force"],
+                k_act=PARAMS["leg_ib_k_act"],
+                r_base_hz=PARAMS["leg_ib_base_hz"],
+                r_max_hz=PARAMS["leg_ib_max_hz"],
+            )
+            for s in SIDES
+        }
+        self.ib_ta = {
+            s: IbAfferent(
+                k_force=PARAMS["leg_ib_k_force"],
+                k_act=PARAMS["leg_ib_k_act"],
+                r_base_hz=PARAMS["leg_ib_base_hz"],
+                r_max_hz=PARAMS["leg_ib_max_hz"],
+            )
+            for s in SIDES
+        }
         for s in SIDES:
-            self.set_limb_lengths(s, PARAMS['limb_thigh_m'], PARAMS['limb_shank_m'], PARAMS['limb_foot_m'])
+            self.set_limb_lengths(
+                s, PARAMS["limb_thigh_m"], PARAMS["limb_shank_m"], PARAMS["limb_foot_m"]
+            )
         self.calibrate_spindles()
         self.reset()
-        self._phase_state = {s: 'stance' for s in SIDES}
+        self._phase_state = {s: "stance" for s in SIDES}
         self._phase_count = {s: 0 for s in SIDES}
         self._phase_min_steps = 20
         self._last_stance_onset_ms = {s: 0.0 for s in SIDES}
@@ -79,10 +161,10 @@ class Leg:
             if int(self.model.site_bodyid[sid]) not in bodies:
                 continue
             name = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_SITE, sid)
-            if name and name.startswith('rct_'):
+            if name and name.startswith("rct_"):
                 ids.append(sid)
         if not ids:
-            raise ValueError(f'No rct_* plantar sites found on side {side}')
+            raise ValueError(f"No rct_* plantar sites found on side {side}")
         return tuple(ids)
 
     def _aid(self, name: str) -> int:
@@ -110,7 +192,7 @@ class Leg:
         return i
 
     def set_treadmill_surfacevel(self, x_mps: float):
-        gid = self._gid('treadmill')
+        gid = self._gid("treadmill")
         self.model.geom_surfacevel[gid, 0] = -float(x_mps)
 
     def _activation(self, actuator_id: int) -> float:
@@ -170,17 +252,28 @@ class Leg:
     def reset(self, pose=None, hip_pos=None):
         mujoco.mj_resetData(self.model, self.data)
         self.time_ms = 0.0
-        self._phase_state = {s: 'stance' for s in SIDES}
+        self._phase_state = {s: "stance" for s in SIDES}
         self._phase_count = {s: 0 for s in SIDES}
         self._last_stance_onset_ms = {s: 0.0 for s in SIDES}
         self._cycle_period_ms = {s: 1000.0 for s in SIDES}
         self._phase_confidence = {s: 0.0 for s in SIDES}
         if pose is None:
-            pose = {s: {'hip': PARAMS['default_pose_hip_rad'], 'knee': PARAMS['default_pose_knee_rad'], 'ankle': PARAMS['default_pose_ankle_rad']} for s in SIDES}
+            pose = {
+                s: {
+                    "hip": PARAMS["default_pose_hip_rad"],
+                    "knee": PARAMS["default_pose_knee_rad"],
+                    "ankle": PARAMS["default_pose_ankle_rad"],
+                }
+                for s in SIDES
+            }
         for s in SIDES:
             self.cut_plantar[s].reset()
             p = pose[s]
-            for jid, val in ((self.j_hip_m[s], p['hip']), (self.j_knee_m[s], p['knee']), (self.j_ankle_m[s], p['ankle'])):
+            for jid, val in (
+                (self.j_hip_m[s], p["hip"]),
+                (self.j_knee_m[s], p["knee"]),
+                (self.j_ankle_m[s], p["ankle"]),
+            ):
                 self.data.qpos[self.model.jnt_qposadr[jid]] = float(val)
         if hip_pos is not None:
             for s in SIDES:
@@ -230,8 +323,12 @@ class Leg:
         return self.belt_z
 
     def set_limb_lengths(self, side: str, thigh: float, shank: float, foot: float):
-        prefix = 'm'
-        kids = ((f'shank_{prefix}_{side}', thigh), (f'foot_{prefix}_{side}', shank), (f'toe_{prefix}_{side}', foot))
+        prefix = "m"
+        kids = (
+            (f"shank_{prefix}_{side}", thigh),
+            (f"foot_{prefix}_{side}", shank),
+            (f"toe_{prefix}_{side}", foot),
+        )
         ratios = {}
         for name, target in kids:
             bid = self._bodyid(name)
@@ -239,10 +336,10 @@ class Leg:
             cur = float(np.linalg.norm(off))
             ratios[name] = float(target) / cur if cur > 0.0 else 1.0
             self.model.body_pos[bid] = off * ratios[name]
-        ratios[f'thigh_{prefix}_{side}'] = ratios[kids[0][0]]
-        ratios[f'shank_{prefix}_{side}'] = ratios[kids[1][0]]
-        ratios[f'foot_{prefix}_{side}'] = ratios[kids[2][0]]
-        ratios[f'toe_{prefix}_{side}'] = ratios[kids[2][0]]
+        ratios[f"thigh_{prefix}_{side}"] = ratios[kids[0][0]]
+        ratios[f"shank_{prefix}_{side}"] = ratios[kids[1][0]]
+        ratios[f"foot_{prefix}_{side}"] = ratios[kids[2][0]]
+        ratios[f"toe_{prefix}_{side}"] = ratios[kids[2][0]]
         for name, ratio in ratios.items():
             bid = self._bodyid(name)
             for gid in range(self.model.ngeom):
@@ -272,18 +369,38 @@ class Leg:
             raise ValueError(f"Body '{name}' not found")
         return i
 
-    def get_reference_kinematics(self, t_s: float, phase_offset: float=0.0) -> tuple[float, float, float]:
-        freq = PARAMS['reference_freq_hz']
+    def get_reference_kinematics(
+        self, t_s: float, phase_offset: float = 0.0
+    ) -> tuple[float, float, float]:
+        freq = PARAMS["reference_freq_hz"]
         phase = 2.0 * np.pi * freq * t_s + phase_offset
-        hip_ref = PARAMS['reference_hip_offset_rad'] + PARAMS['reference_hip_amp_rad'] * np.cos(phase)
-        knee_ref = PARAMS['reference_knee_offset_rad'] + PARAMS['reference_knee_amp_rad'] * np.sin(phase)
-        ankle_ref = PARAMS['reference_ankle_offset_rad'] + PARAMS['reference_ankle_amp_rad'] * np.sin(phase + PARAMS['reference_ankle_phase_rad'])
+        hip_ref = PARAMS["reference_hip_offset_rad"] + PARAMS["reference_hip_amp_rad"] * np.cos(
+            phase
+        )
+        knee_ref = PARAMS["reference_knee_offset_rad"] + PARAMS["reference_knee_amp_rad"] * np.sin(
+            phase
+        )
+        ankle_ref = PARAMS["reference_ankle_offset_rad"] + PARAMS[
+            "reference_ankle_amp_rad"
+        ] * np.sin(phase + PARAMS["reference_ankle_phase_rad"])
         return (hip_ref, knee_ref, ankle_ref)
 
     def contract_muscles(self, cpg_output: CPGOutput):
-        for s, e_key, f_key in (('L', 'mus_E_L', 'mus_F_L'), ('R', 'mus_E_R', 'mus_F_R')):
-            e = float(np.clip(getattr(cpg_output, e_key), PARAMS['muscle_drive_min'], PARAMS['muscle_drive_max']))
-            f = float(np.clip(getattr(cpg_output, f_key), PARAMS['muscle_drive_min'], PARAMS['muscle_drive_max']))
+        for s, e_key, f_key in (("L", "mus_E_L", "mus_F_L"), ("R", "mus_E_R", "mus_F_R")):
+            e = float(
+                np.clip(
+                    getattr(cpg_output, e_key),
+                    PARAMS["muscle_drive_min"],
+                    PARAMS["muscle_drive_max"],
+                )
+            )
+            f = float(
+                np.clip(
+                    getattr(cpg_output, f_key),
+                    PARAMS["muscle_drive_min"],
+                    PARAMS["muscle_drive_max"],
+                )
+            )
             self.data.ctrl[self.act_sol_m[s]] = e
             self.data.ctrl[self.act_ta_m[s]] = f
             self.data.ctrl[self.act_toe_m[s]] = 0.0
@@ -291,7 +408,14 @@ class Leg:
 
     def step(self, cpg_output: CPGOutput) -> CPGInput:
         self.contract_muscles(cpg_output)
-        cp_phase_intent = {s: 'stance' if getattr(cpg_output, f'mus_E_{s}') >= getattr(cpg_output, f'mus_F_{s}') else 'swing' for s in SIDES}
+        cp_phase_intent = {
+            s: (
+                "stance"
+                if getattr(cpg_output, f"mus_E_{s}") >= getattr(cpg_output, f"mus_F_{s}")
+                else "swing"
+            )
+            for s in SIDES
+        }
         cp_phase = {}
         for s in SIDES:
             intent = cp_phase_intent[s]
@@ -299,7 +423,7 @@ class Leg:
             self._phase_count[s] += 1
             if intent != current and self._phase_count[s] >= self._phase_min_steps:
                 self._phase_state[s] = intent
-                if intent == 'stance':
+                if intent == "stance":
                     dur = self.time_ms - self._last_stance_onset_ms[s]
                     if 200.0 <= dur <= 3000.0:
                         self._cycle_period_ms[s] = 0.8 * self._cycle_period_ms[s] + 0.2 * dur
@@ -313,7 +437,12 @@ class Leg:
             period = max(100.0, self._cycle_period_ms[s])
             phase_clock[s] = elapsed % period / period * 2.0 * np.pi
         t_s = self.time_ms / 1000.0
-        ref = {s: self.get_reference_kinematics(t_s, 0.0 if s == 'L' else PARAMS['reference_right_phase_rad']) for s in SIDES}
+        ref = {
+            s: self.get_reference_kinematics(
+                t_s, 0.0 if s == "L" else PARAMS["reference_right_phase_rad"]
+            )
+            for s in SIDES
+        }
         for s in SIDES:
             hip_ref, knee_ref, _ = ref[s]
             self.data.ctrl[self.act_hip_m[s]] = hip_ref
@@ -328,7 +457,7 @@ class Leg:
             total_contact_force = float(np.sum(contact_force))
             site_pos = self.data.site_xpos[list(self.cut_site_ids[s])]
             cut = self.cut_plantar[s].update(contact_pos, contact_force, site_pos)
-            cut_hz = cut['aggregate_hz']
+            cut_hz = cut["aggregate_hz"]
             phase = cp_phase[s]
             foot_x_m, foot_z_m = self._foot_lowest(self.model_foot_geoms[s])
             sol_len = float(self.data.ten_length[self.ten_sol[s]])
@@ -339,11 +468,11 @@ class Leg:
             ta_force = float(abs(self.data.actuator_force[self.act_ta_m[s]]))
             sol_act = self._activation(self.act_sol_m[s])
             ta_act = self._activation(self.act_ta_m[s])
-            alpha = 1.0 - np.exp(-self.dt_ms / PARAMS['emg_tau_ms'])
+            alpha = 1.0 - np.exp(-self.dt_ms / PARAMS["emg_tau_ms"])
             self._emg[s][0] += alpha * (sol_act - self._emg[s][0])
             self._emg[s][1] += alpha * (ta_act - self._emg[s][1])
-            emg_e = PARAMS['emg_gain'] * self._emg[s][0]
-            emg_f = PARAMS['emg_gain'] * self._emg[s][1]
+            emg_e = PARAMS["emg_gain"] * self._emg[s][0]
+            emg_f = PARAMS["emg_gain"] * self._emg[s][1]
             ia_rate_e = self.ia_sol[s].get_ia_hz(sol_len, sol_vel, sol_force)
             ia_rate_f = self.ia_ta[s].get_ia_hz(ta_len, ta_vel, ta_force)
             ib_rate_e = self.ib_sol[s].get_ib_hz(sol_force, sol_act)
@@ -354,6 +483,101 @@ class Leg:
             v_ankle_m = float(self.data.qvel[self.model.jnt_dofadr[self.j_ankle_m[s]]])
             v_knee_m = float(self.data.qvel[self.model.jnt_dofadr[self.j_knee_m[s]]])
             v_hip_m = float(self.data.qvel[self.model.jnt_dofadr[self.j_hip_m[s]]])
-            sensory[s] = dict(cut=cut_hz, cut_sites=cut['rates'], cut_active=cut['active'], phase=phase, contact=total_contact_force, foot_x_m=foot_x_m, foot_z_m=foot_z_m, sol_len=sol_len, sol_vel=sol_vel, ta_len=ta_len, ta_vel=ta_vel, ia_rate_e=ia_rate_e, ia_rate_f=ia_rate_f, sol_force=sol_force, ta_force=ta_force, sol_act=sol_act, ta_act=ta_act, ib_rate_e=ib_rate_e, ib_rate_f=ib_rate_f, emg_e=emg_e, emg_f=emg_f, q_ankle_m=q_ankle_m, q_knee_m=q_knee_m, q_hip_m=q_hip_m, v_ankle_m=v_ankle_m, v_knee_m=v_knee_m, v_hip_m=v_hip_m)
-        L, R = (sensory['L'], sensory['R'])
-        return CPGInput(cut_L=L['cut'], cut_R=R['cut'], cut_sites_L=tuple((float(x) for x in L['cut_sites'])), cut_sites_R=tuple((float(x) for x in R['cut_sites'])), cut_active_L=tuple((bool(x) for x in L['cut_active'])), cut_active_R=tuple((bool(x) for x in R['cut_active'])), cut_site_names_L=self.cut_site_names['L'], cut_site_names_R=self.cut_site_names['R'], ia_len_E_L=L['sol_len'], ia_vel_E_L=L['sol_vel'], ia_rate_E_L=L['ia_rate_e'], ia_len_F_L=L['ta_len'], ia_vel_F_L=L['ta_vel'], ia_rate_F_L=L['ia_rate_f'], ia_len_E_R=R['sol_len'], ia_vel_E_R=R['sol_vel'], ia_rate_E_R=R['ia_rate_e'], ia_len_F_R=R['ta_len'], ia_vel_F_R=R['ta_vel'], ia_rate_F_R=R['ia_rate_f'], ib_act_E_L=L['sol_act'], ib_force_E_L=L['sol_force'], ib_rate_E_L=L['ib_rate_e'], ib_act_F_L=L['ta_act'], ib_force_F_L=L['ta_force'], ib_rate_F_L=L['ib_rate_f'], ib_act_E_R=R['sol_act'], ib_force_E_R=R['sol_force'], ib_rate_E_R=R['ib_rate_e'], ib_act_F_R=R['ta_act'], ib_force_F_R=R['ta_force'], ib_rate_F_R=R['ib_rate_f'], emg_E_L=L['emg_e'], emg_F_L=L['emg_f'], emg_E_R=R['emg_e'], emg_F_R=R['emg_f'], phase_L=L['phase'], phase_R=R['phase'], phase_period_L=self._cycle_period_ms['L'] / 1000.0, phase_period_R=self._cycle_period_ms['R'] / 1000.0, phase_confidence_L=self._phase_confidence['L'], phase_confidence_R=self._phase_confidence['R'], phase_clock_L=phase_clock['L'], phase_clock_R=phase_clock['R'], contact_m_L=L['contact'], contact_m_R=R['contact'], foot_x_m_L=L['foot_x_m'], foot_x_m_R=R['foot_x_m'], foot_z_m_L=L['foot_z_m'], foot_z_m_R=R['foot_z_m'], ankle_angle_m_L=L['q_ankle_m'], knee_angle_m_L=L['q_knee_m'], hip_angle_m_L=L['q_hip_m'], ankle_angle_m_R=R['q_ankle_m'], knee_angle_m_R=R['q_knee_m'], hip_angle_m_R=R['q_hip_m'], ankle_vel_m_L=L['v_ankle_m'], knee_vel_m_L=L['v_knee_m'], hip_vel_m_L=L['v_hip_m'], ankle_vel_m_R=R['v_ankle_m'], knee_vel_m_R=R['v_knee_m'], hip_vel_m_R=R['v_hip_m'], applied_mus_E_L=self._applied_muscles['L'][0], applied_mus_F_L=self._applied_muscles['L'][1], applied_mus_E_R=self._applied_muscles['R'][0], applied_mus_F_R=self._applied_muscles['R'][1])
+            sensory[s] = dict(
+                cut=cut_hz,
+                cut_sites=cut["rates"],
+                cut_active=cut["active"],
+                phase=phase,
+                contact=total_contact_force,
+                foot_x_m=foot_x_m,
+                foot_z_m=foot_z_m,
+                sol_len=sol_len,
+                sol_vel=sol_vel,
+                ta_len=ta_len,
+                ta_vel=ta_vel,
+                ia_rate_e=ia_rate_e,
+                ia_rate_f=ia_rate_f,
+                sol_force=sol_force,
+                ta_force=ta_force,
+                sol_act=sol_act,
+                ta_act=ta_act,
+                ib_rate_e=ib_rate_e,
+                ib_rate_f=ib_rate_f,
+                emg_e=emg_e,
+                emg_f=emg_f,
+                q_ankle_m=q_ankle_m,
+                q_knee_m=q_knee_m,
+                q_hip_m=q_hip_m,
+                v_ankle_m=v_ankle_m,
+                v_knee_m=v_knee_m,
+                v_hip_m=v_hip_m,
+            )
+        L, R = (sensory["L"], sensory["R"])
+        return CPGInput(
+            cut_L=L["cut"],
+            cut_R=R["cut"],
+            cut_sites_L=tuple((float(x) for x in L["cut_sites"])),
+            cut_sites_R=tuple((float(x) for x in R["cut_sites"])),
+            cut_active_L=tuple((bool(x) for x in L["cut_active"])),
+            cut_active_R=tuple((bool(x) for x in R["cut_active"])),
+            cut_site_names_L=self.cut_site_names["L"],
+            cut_site_names_R=self.cut_site_names["R"],
+            ia_len_E_L=L["sol_len"],
+            ia_vel_E_L=L["sol_vel"],
+            ia_rate_E_L=L["ia_rate_e"],
+            ia_len_F_L=L["ta_len"],
+            ia_vel_F_L=L["ta_vel"],
+            ia_rate_F_L=L["ia_rate_f"],
+            ia_len_E_R=R["sol_len"],
+            ia_vel_E_R=R["sol_vel"],
+            ia_rate_E_R=R["ia_rate_e"],
+            ia_len_F_R=R["ta_len"],
+            ia_vel_F_R=R["ta_vel"],
+            ia_rate_F_R=R["ia_rate_f"],
+            ib_act_E_L=L["sol_act"],
+            ib_force_E_L=L["sol_force"],
+            ib_rate_E_L=L["ib_rate_e"],
+            ib_act_F_L=L["ta_act"],
+            ib_force_F_L=L["ta_force"],
+            ib_rate_F_L=L["ib_rate_f"],
+            ib_act_E_R=R["sol_act"],
+            ib_force_E_R=R["sol_force"],
+            ib_rate_E_R=R["ib_rate_e"],
+            ib_act_F_R=R["ta_act"],
+            ib_force_F_R=R["ta_force"],
+            ib_rate_F_R=R["ib_rate_f"],
+            emg_E_L=L["emg_e"],
+            emg_F_L=L["emg_f"],
+            emg_E_R=R["emg_e"],
+            emg_F_R=R["emg_f"],
+            phase_L=L["phase"],
+            phase_R=R["phase"],
+            phase_period_L=self._cycle_period_ms["L"] / 1000.0,
+            phase_period_R=self._cycle_period_ms["R"] / 1000.0,
+            phase_confidence_L=self._phase_confidence["L"],
+            phase_confidence_R=self._phase_confidence["R"],
+            phase_clock_L=phase_clock["L"],
+            phase_clock_R=phase_clock["R"],
+            contact_m_L=L["contact"],
+            contact_m_R=R["contact"],
+            foot_x_m_L=L["foot_x_m"],
+            foot_x_m_R=R["foot_x_m"],
+            foot_z_m_L=L["foot_z_m"],
+            foot_z_m_R=R["foot_z_m"],
+            ankle_angle_m_L=L["q_ankle_m"],
+            knee_angle_m_L=L["q_knee_m"],
+            hip_angle_m_L=L["q_hip_m"],
+            ankle_angle_m_R=R["q_ankle_m"],
+            knee_angle_m_R=R["q_knee_m"],
+            hip_angle_m_R=R["q_hip_m"],
+            ankle_vel_m_L=L["v_ankle_m"],
+            knee_vel_m_L=L["v_knee_m"],
+            hip_vel_m_L=L["v_hip_m"],
+            ankle_vel_m_R=R["v_ankle_m"],
+            knee_vel_m_R=R["v_knee_m"],
+            hip_vel_m_R=R["v_hip_m"],
+            applied_mus_E_L=self._applied_muscles["L"][0],
+            applied_mus_F_L=self._applied_muscles["L"][1],
+            applied_mus_E_R=self._applied_muscles["R"][0],
+            applied_mus_F_R=self._applied_muscles["R"][1],
+        )

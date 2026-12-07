@@ -3,83 +3,113 @@ import os
 from functools import lru_cache
 import numpy as np
 import pandas as pd
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ZENODO_DIR = os.path.join(BASE_DIR, 'data', 'zenodo')
-STATS_CSV = os.path.join(ZENODO_DIR, 'DatasetStatisticalAnalysis', 'StatisticalDataTable.csv')
-MOCAP_GLOB = os.path.join(ZENODO_DIR, 'DatasetMotionCaputure', '*', '*', '*.csv')
-SAMPLE_DT_MS = 2.0
-PARAM_COLUMNS = {'duty_factor': ('LH_duty_factor', 'RH_duty_factor'), 'stride_length_mm': ('LH_stride_length', 'RH_stride_length'), 'step_length_mm': ('LH_step_length', 'RH_step_length'), 'double_support_ms': ('LH_double_support', 'RH_double_support')}
 
-def locomotion_targets(condition='tied'):
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ZENODO_DIR = os.path.join(BASE_DIR, "data", "zenodo")
+STATS_CSV = os.path.join(ZENODO_DIR, "DatasetStatisticalAnalysis", "StatisticalDataTable.csv")
+MOCAP_GLOB = os.path.join(ZENODO_DIR, "DatasetMotionCaputure", "*", "*", "*.csv")
+SAMPLE_DT_MS = 2.0
+PARAM_COLUMNS = {
+    "duty_factor": ("LH_duty_factor", "RH_duty_factor"),
+    "stride_length_mm": ("LH_stride_length", "RH_stride_length"),
+    "step_length_mm": ("LH_step_length", "RH_step_length"),
+    "double_support_ms": ("LH_double_support", "RH_double_support"),
+}
+
+
+def locomotion_targets(condition="tied"):
     df = pd.read_csv(STATS_CSV)
-    df = df[df['condition'].astype(str).str.lower() == condition.lower()]
-    out = {'n_cycles': int(len(df))}
+    df = df[df["condition"].astype(str).str.lower() == condition.lower()]
+    out = {"n_cycles": int(len(df))}
     for name, cols in PARAM_COLUMNS.items():
         means = [float(df[c].mean()) for c in cols]
         sds = [float(df[c].std()) for c in cols]
-        out[name] = {'L': means[0], 'R': means[1], 'sd_L': sds[0], 'sd_R': sds[1]}
+        out[name] = {"L": means[0], "R": means[1], "sd_L": sds[0], "sd_R": sds[1]}
     return out
+
 
 def _read_markers(path):
     return pd.read_csv(path)
 
+
 @lru_cache(maxsize=128)
 def read_marker_columns(path, side):
-    cols = [f'MH_{side}_x', f'MH_{side}_z', f'GT_{side}_x', f'GT_{side}_z']
+    cols = [f"MH_{side}_x", f"MH_{side}_z", f"GT_{side}_x", f"GT_{side}_z"]
     df = pd.read_csv(path, usecols=cols)
     return tuple((df[c].to_numpy(dtype=float) for c in cols))
 
-def segment_elevation_angles(df, side='L'):
+
+def segment_elevation_angles(df, side="L"):
 
     def seg(a, b):
-        dx = df[f'{b}_{side}_x'].to_numpy(dtype=float) - df[f'{a}_{side}_x'].to_numpy(dtype=float)
-        dz = df[f'{b}_{side}_z'].to_numpy(dtype=float) - df[f'{a}_{side}_z'].to_numpy(dtype=float)
+        dx = df[f"{b}_{side}_x"].to_numpy(dtype=float) - df[f"{a}_{side}_x"].to_numpy(dtype=float)
+        dz = df[f"{b}_{side}_z"].to_numpy(dtype=float) - df[f"{a}_{side}_z"].to_numpy(dtype=float)
         return np.unwrap(np.arctan2(dz, dx))
-    return {'pelvis': seg('IC', 'GT'), 'thigh': seg('GT', 'KN'), 'shank': seg('KN', 'EA'), 'foot': seg('EA', 'MH')}
 
-def joint_angles(df, side='L'):
+    return {
+        "pelvis": seg("IC", "GT"),
+        "thigh": seg("GT", "KN"),
+        "shank": seg("KN", "EA"),
+        "foot": seg("EA", "MH"),
+    }
+
+
+def joint_angles(df, side="L"):
     elev = segment_elevation_angles(df, side)
-    return {'hip': elev['thigh'] - elev['pelvis'], 'knee': elev['shank'] - elev['thigh'], 'ankle': elev['foot'] - elev['shank']}
+    return {
+        "hip": elev["thigh"] - elev["pelvis"],
+        "knee": elev["shank"] - elev["thigh"],
+        "ankle": elev["foot"] - elev["shank"],
+    }
 
-def tied_trial_paths(speed='x1p50', max_trials=None):
-    pattern = os.path.join(ZENODO_DIR, 'DatasetMotionCaputure', '*', f'*_{speed}_*fast', f'*_{speed}_*fast_T*.csv')
+
+def tied_trial_paths(speed="x1p50", max_trials=None):
+    pattern = os.path.join(
+        ZENODO_DIR, "DatasetMotionCaputure", "*", f"*_{speed}_*fast", f"*_{speed}_*fast_T*.csv"
+    )
     paths = sorted(glob.glob(pattern))
     if not paths:
-        raise FileNotFoundError(f'no tied-belt trials matched {pattern}')
+        raise FileNotFoundError(f"no tied-belt trials matched {pattern}")
     return paths if max_trials is None else paths[:max_trials]
 
-def representative_trial(side='L', speed='x1p50', fast_belt=None, max_trials=None):
+
+def representative_trial(side="L", speed="x1p50", fast_belt=None, max_trials=None):
     paths = tied_trial_paths(speed=speed, max_trials=None)
     if fast_belt is not None:
-        paths = [p for p in paths if f'_{fast_belt}fast' in os.path.basename(p)]
+        paths = [p for p in paths if f"_{fast_belt}fast" in os.path.basename(p)]
     if max_trials is not None:
         paths = paths[:max_trials]
-    angles = {'hip': [], 'knee': [], 'ankle': []}
+    angles = {"hip": [], "knee": [], "ankle": []}
     foot_z = []
     for path in paths:
         df = _read_markers(path)
         ja = joint_angles(df, side)
         for key in angles:
             angles[key].append(ja[key])
-        foot_z.append(df[f'MH_{side}_z'].to_numpy(dtype=float))
+        foot_z.append(df[f"MH_{side}_z"].to_numpy(dtype=float))
     return ({k: np.concatenate(v) for k, v in angles.items()}, np.concatenate(foot_z))
 
-def synergy_tables(side='LH', condition='tied'):
+
+def synergy_tables(side="LH", condition="tied"):
     out = {}
     for k in (1, 2):
-        tpath = os.path.join(ZENODO_DIR, 'DatasetStatisticalAnalysis', f'{side}TemporalSynergy{k}Table.csv')
-        spath = os.path.join(ZENODO_DIR, 'DatasetStatisticalAnalysis', f'{side}SpatialSynergy{k}Table.csv')
+        tpath = os.path.join(
+            ZENODO_DIR, "DatasetStatisticalAnalysis", f"{side}TemporalSynergy{k}Table.csv"
+        )
+        spath = os.path.join(
+            ZENODO_DIR, "DatasetStatisticalAnalysis", f"{side}SpatialSynergy{k}Table.csv"
+        )
         t = pd.read_csv(tpath)
         s = pd.read_csv(spath)
-        t = t[t['condition'].astype(str).str.lower() == condition.lower()]
-        s = s[s['condition'].astype(str).str.lower() == condition.lower()]
-        tcols = [c for c in t.columns if 'temporal' in c]
-        scols = [c for c in s.columns if 'spatial' in c]
-        out[f'temporal_{k}'] = t[tcols].to_numpy(dtype=float).mean(axis=0)
-        out[f'spatial_{k}'] = s[scols].to_numpy(dtype=float).mean(axis=0)
+        t = t[t["condition"].astype(str).str.lower() == condition.lower()]
+        s = s[s["condition"].astype(str).str.lower() == condition.lower()]
+        tcols = [c for c in t.columns if "temporal" in c]
+        scols = [c for c in s.columns if "spatial" in c]
+        out[f"temporal_{k}"] = t[tcols].to_numpy(dtype=float).mean(axis=0)
+        out[f"spatial_{k}"] = s[scols].to_numpy(dtype=float).mean(axis=0)
     stats = pd.read_csv(STATS_CSV)
-    stats = stats[stats['condition'].astype(str).str.lower() == condition.lower()]
-    out['contribution_1'] = float(stats[f'{side}_Synergy_1_contribution'].mean())
-    out['contribution_2'] = float(stats[f'{side}_Synergy_2_contribution'].mean())
-    out['n_cycles'] = int(len(stats))
+    stats = stats[stats["condition"].astype(str).str.lower() == condition.lower()]
+    out["contribution_1"] = float(stats[f"{side}_Synergy_1_contribution"].mean())
+    out["contribution_2"] = float(stats[f"{side}_Synergy_2_contribution"].mean())
+    out["n_cycles"] = int(len(stats))
     return out
