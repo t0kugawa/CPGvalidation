@@ -428,8 +428,9 @@ injury now scales BS→RG-E and BS→RG-F on both sides to the same remaining fr
 `p` variant stays available as a structural control only, because STDP cannot recreate
 deleted synapses. `--injury-time` is the moment of the weight drop: `0` applies it at build
 time (the run starts injured), a positive value leaves that many seconds of intact walking
-for a before/after baseline. The final 15 s artifact uses build-time injury, so the whole
-run is the recovery trajectory; the 60 s result in §6.5 is the earlier unilateral protocol.
+for a before/after baseline. The delivered 60 s artifact uses `--injury-time 3`, so the
+first 3 s are the intact baseline and the drop is visible; the 60 s result in §6.5 is the
+earlier unilateral protocol.
 
 Parameter search (8 s runs, injury at 2 s, per-target relay, Wmax 9):
 
@@ -480,13 +481,19 @@ no restoration is possible. At `alpha=0.2` potentiation dominates, the intact si
   (8.0 → 7.84 pA in 15 s) and the per-side correlation decays from -0.61 to -0.42; the
   static model remains the gait-quality reference.
 
-- Bilateral showcase `runs/final15_full` (all four BS→RG projections at 10 %, injury at
-  build time, `lambda_bs=0.02`, `alpha_bs=0.2`, 15 s): the weights climb monotonically from
-  0.80 to 4.34 pA (E) and 2.64 pA (F), i.e. 56 % / 34 % of the intact 8 pA — the 90 % line
-  needs the 45-55 s that the 60 s protocol already demonstrated. Because every loop starts
-  damaged, the gait degrades over the 15 s (contact duty 0.41 → 0.23 L and 0.45 → 0.35 R,
-  SOL/TA correlation −0.05 → −0.34), so this run shows the *early* recovery trajectory, not
-  a restored gait. The 15 s healthy reference stays `runs/phantom15`.
+- Bilateral showcase `runs/final60_full` (all four BS→RG projections at 10 %, injury at 3 s,
+  `lambda_bs=0.02`, `alpha_bs=0.2`, `Wmax_BS=9 pA`, 60 s, phantom replay in the same run):
+  BS→RG-E goes 8.26 → 1.12 → 8.79 pA and BS→RG-F 8.13 → 0.82 → 8.21 pA, so both projections
+  cross the 90 % line (E at ~32 s, F at ~50 s) and end just above the intact 8 pA. The gait
+  collapses with the weight drop and returns: SOL/TA correlation −0.56/−0.62 (0.5-3 s) →
+  −0.14/−0.15 (3-20 s) → −0.49/−0.39 (40-60 s), contact duty 0.31/0.38 → 0.19 → 0.32/0.34.
+  In the 40-60 s window the model is back to its own healthy phenotype (stride 51/52 mm,
+  speed 77/79 mm/s, ankle best |r| 0.74/0.67, synergy 1/2 0.95/0.56), not to the rat's.
+  Because `report2`/`report4` compare the whole trial, their numbers include the 3-25 s
+  transient and do not describe the recovered state.
+- The 15 s variant of the same protocol (`runs/final15_full`, injury at build time) reaches
+  only 56 % / 34 % of intact and the gait keeps degrading, so 15 s is too short for the
+  restoration claim; it is kept only as the short-format illustration.
 
 The recovery figure is produced by `plots.py` (`report3_recovery.png`) from
 `weights_snap.csv` and `run.csv` alone.  The 60 s protocol was run before the limb rescale

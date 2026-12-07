@@ -509,6 +509,10 @@ therefore comes from a physical replay of the dataset, not from a number.
   the offset is postural, not clamping). The synergy
   *shape* is therefore right while the ankle waveform phase is not: the limiting factor is
   the procedural hip/knee reference (D30), not the temporal synergy metric.
+- The delivered injury artifact is `runs/final60_full`: the same phantom replay plus STDP,
+  with every BS→RG projection dropped to 10 % at 3 s and restored above the intact weight
+  by 60 s (see the PI-tasks design, §6.5). It is the only run that has both the phantom
+  target and the bilateral recovery in one log.
 
 ## 12. Decisions log
 
