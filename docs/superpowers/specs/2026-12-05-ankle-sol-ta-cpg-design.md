@@ -488,6 +488,27 @@ therefore comes from a physical replay of the dataset, not from a number.
   as a distribution target, not as an exact waveform copy.
 - Isolation check: a 5 s run with and without the phantom produces bit-identical main
   columns (max abs difference 0.0).
+- The 15 s intact run (`runs/phantom15`) reproduces the 5 s picture: model contact duty
+  0.361/0.359, stride 54.0/54.5 mm, period 0.67 s, speed 80/81 mm/s, ankle waveform `r`
+  0.26/0.12 (best-shift `|r|` 0.72/0.73), synergy 1/2 `|r|` 0.95/0.96 and 0.77/0.77;
+  phantom whole-trial contact duty 0.672/0.674, stride 97.1/101.6 mm, period
+  1.01/1.04 s, speed 97/98 mm/s, waveform `r` 0.93/0.98, synergy 1/2 1.00/0.99 and
+  0.97/0.97. The remaining model gap is the procedural hip/knee reference, not the CPG.
+- The phantom-vs-rat temporal-synergy panel initially looked like an L2 mismatch. The metric
+  itself was correct (`|r|` 0.97 on both sides); the plotting helper multiplied the model
+  component by the trial sign but not by the sign of the signed correlation returned by
+  `_best_match`, so L1 and L2 were drawn inverted. `plots.plot_synergy` and
+  `reports.plot_rat_summary` now fold `sign(corr)` into the plotted component, and the
+  regenerated figure aligns L1/L2/R1/R2.
+- Five-second renders of both limbs (`runs/render5_phantom/render.mp4`,
+  `runs/render5_model/render.mp4`, side-by-side sheet in `runs/render5_compare/`) make the
+  remaining gap visible and match the joint ranges logged in `runs/phantom15`: the phantom
+  swings hip 1.25 rad and knee 1.6-1.9 rad around ~0, the model swings hip 0.79 rad and knee
+  only 0.52 rad **always flexed** (0.42-0.94 rad), and the model ankle sits at mean 0.25 rad
+  versus the phantom's 1.0-1.2 rad (it reaches the range limits only ~2 % of the time, so
+  the offset is postural, not clamping). The synergy
+  *shape* is therefore right while the ankle waveform phase is not: the limiting factor is
+  the procedural hip/knee reference (D30), not the temporal synergy metric.
 
 ## 12. Decisions log
 
@@ -522,6 +543,8 @@ therefore comes from a physical replay of the dataset, not from a number.
 | D27 | Ankle spring reference tuning (0.65 -> 1.15/1.20/1.25) was tested and rejected; reverted to 0.65. | 1.15 looked acceptable at 5 s (corr -0.57/-0.61, corr_LR -0.49) but degraded at 15 s (corr_LR -0.39, stride 45 mm, synergy 2 ~0.5); 1.20-1.25 put the absolute ankle inside the rat SD but collapsed the bilateral anti-phase (corr_LR -0.22). The 1.0 Hz / 0.45 / 0.40 reference was also rejected (stride 37 mm). The validated spring stays at 0.65 and the absolute ankle offset is reported as a rig property. |
 | D28 | Ankle decoder bias (SOL drive offset) tested 0.10-0.30 and not adopted (default 0). | 0.10-0.20 shifts the stance ankle from 1.92 to 1.60-1.86 rad at 5 s but the effect washes out by 15 s (1.85/1.92); 0.30 reaches the rat band only by destroying the rhythm (stride 24 mm). The stance posture is set by the digitigrade foot/contact mechanics, not by the CPG drive. The option stays in the code (`--decoder-bias`). |
 | D29 | The rat target is a dataset-driven phantom: a separate `MjModel` on its own ground, driven by one `RatA_x1p50_Lfast` trial at the same `dt` and belt speed, run in parallel with the main model. | Absolute ankle posture cannot be tuned into the rat band through the main rig (D27, D28). A separate model avoids the contact regression of earlier in-scene target limbs, leaves the main simulation bit-identical, and reproduces the rat distribution (duty, stride, period, speed, synergy) without a hand-tuned reference. |
+| D30 | Driving the main rig's hip, knee and toe from the phantom trajectory is deferred pending PI approval; the main rig keeps the procedural hip/knee reference (D1). | The hip/knee/toe trajectory sets the contact geometry and therefore feeds back into the CPG-driven ankle; changing it is a conceptual control change, not a tuning fix. The phantom remains the target and the comparison reference until the PI decides. |
+| D31 | Injury damages all BS→RG-E/F projections on both sides by scaling their weights to 10% of intact; deleting synapses via `p` is a structural control only. | A rat with the lesion cannot walk on either leg, so the injury is bilateral. STDP restores existing weights; it cannot recreate synapses removed by a probability drop. `--injury-time` is the moment of the drop (0 = build time). |
 
 ## 13. Open questions
 
@@ -530,6 +553,10 @@ therefore comes from a physical replay of the dataset, not from a number.
 2. Calibration of the V-cell relay weights at this RG rate (old reference is ~1 pA; the
    low RG burst may need a higher gain or a small tonic bias on the V-cell pools).
 3. Renshaw weight and whether `R ⊣ Ia-IN` is needed for the minimal model or only `R ⊣ MN`.
+4. Whether the main rig's hip, knee and toe should be driven from the phantom/dataset
+   instead of the procedural hip/knee reference. They define the contact geometry that the
+   CPG ankle works against, so this is the only remaining lever that closes stride, period,
+   speed and absolute ankle posture; it needs PI approval because it changes D1 (D30).
 
 ## 14. References
 

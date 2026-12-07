@@ -384,20 +384,21 @@ counterpart of the same injury model.
 
 1. **Intact baseline.** Run the plastic model (task 2) and log the stable BS→RG weight
    distribution and gait metrics.
-2. **Injury.** Reduce the BS→RG connection on one side:
-   - preferred: set the BS→RG weight to 10% of intact (spared-fibre partial injury), leaving
-     enough BS spikes for STDP to have a pre-synaptic signal;
+2. **Injury.** Reduce every BS→RG projection on both sides (BS→RG-E and BS→RG-F, L and R):
+   - preferred: set the BS→RG weight to 10% of intact on all four projections (spared-fibre
+     partial injury), leaving enough BS spikes for STDP to have a pre-synaptic signal;
    - alternative: reduce the connection probability to 0.1 with `pairwise_bernoulli`.
    Do **not** set it to zero: with no BS spikes, STDP cannot potentiate and "restoration"
-   would be impossible by construction.
+   would be impossible by construction. The probability variant also deletes synapses, which
+   STDP cannot recreate, so it is a structural control, not a recovery modality.
 3. **Recovery.** Continue the simulation with STDP enabled (no external change). Measure
-   whether the BS→RG weight and the gait metrics return toward the intact values.
+   whether the BS→RG weights and the gait metrics return toward the intact values.
 4. **Controls.**
    - injury with STDP disabled (no recovery expected);
    - intact with STDP enabled (no drift expected).
-5. **Restoration criterion.** Recovered BS→RG weight ≥ 90% of intact (the literature value
-   from Shevtsova et al.) and recovery of the gait metrics (cycle frequency, SOL/TA
-   correlation, contact fraction) to within 10% of intact.
+5. **Restoration criterion.** Recovered BS→RG weight ≥ 90% of intact on every injured
+   projection (the literature value from Shevtsova et al.) and recovery of the gait metrics
+   (cycle frequency, SOL/TA correlation, contact fraction) to within 10% of intact.
 
 ### 6.3 Risks
 
@@ -421,6 +422,14 @@ Implementation: `lambda_bs=0.02`, `alpha_bs=0.2` and `Wmax_BS=9 pA` (a ceiling j
 the intact 8 pA weight, so the restored projection cannot run away to the reference 30 pA
 and destroy the gait). CUT STDP keeps the reference `lambda=0.001`. Protocol: 60 s, injury
 at 3 s, per-second exact weight snapshots (`weights_snap.csv`).
+
+Bilateral injury (2026-12-07): the task is damage to every BS loop, not one side, so the
+injury now scales BS→RG-E and BS→RG-F on both sides to the same remaining fraction. The
+`p` variant stays available as a structural control only, because STDP cannot recreate
+deleted synapses. `--injury-time` is the moment of the weight drop: `0` applies it at build
+time (the run starts injured), a positive value leaves that many seconds of intact walking
+for a before/after baseline. The final 15 s artifact uses build-time injury, so the whole
+run is the recovery trajectory; the 60 s result in §6.5 is the earlier unilateral protocol.
 
 Parameter search (8 s runs, injury at 2 s, per-target relay, Wmax 9):
 
@@ -471,10 +480,20 @@ no restoration is possible. At `alpha=0.2` potentiation dominates, the intact si
   (8.0 → 7.84 pA in 15 s) and the per-side correlation decays from -0.61 to -0.42; the
   static model remains the gait-quality reference.
 
-The recovery figure is produced by `generate_plots.py` (`report3_recovery.png`) from
+- Bilateral showcase `runs/final15_full` (all four BS→RG projections at 10 %, injury at
+  build time, `lambda_bs=0.02`, `alpha_bs=0.2`, 15 s): the weights climb monotonically from
+  0.80 to 4.34 pA (E) and 2.64 pA (F), i.e. 56 % / 34 % of the intact 8 pA — the 90 % line
+  needs the 45-55 s that the 60 s protocol already demonstrated. Because every loop starts
+  damaged, the gait degrades over the 15 s (contact duty 0.41 → 0.23 L and 0.45 → 0.35 R,
+  SOL/TA correlation −0.05 → −0.34), so this run shows the *early* recovery trajectory, not
+  a restored gait. The 15 s healthy reference stays `runs/phantom15`.
+
+The recovery figure is produced by `plots.py` (`report3_recovery.png`) from
 `weights_snap.csv` and `run.csv` alone.  The 60 s protocol was run before the limb rescale
 (D26), so its absolute gait numbers are from the previous rig; the weight restoration
-itself is independent of the limb size.
+itself is independent of the limb size. For a bilateral run the recovery panel plots
+`mean(L,R)/intact` per BS→RG-E/F projection; the L/R ratio panel is kept for unilateral
+runs, where it remains the meaningful quantity.
 
 ## 7. Decisions (PI answers, 2026-12-06)
 
