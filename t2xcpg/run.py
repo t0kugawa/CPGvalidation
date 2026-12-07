@@ -77,9 +77,9 @@ def parse_args(argv=None):
     p.add_argument("--cut-delay", type=float, default=1.0)
     p.add_argument(
         "--injury-side",
-        choices=("L", "R", "none"),
+        choices=("L", "R", "both", "none"),
         default="none",
-        help="side whose BS->RG projection is weakened",
+        help="BS->RG projections to weaken; 'both' injures all BS loops",
     )
     p.add_argument(
         "--injury-fraction",
@@ -91,7 +91,7 @@ def parse_args(argv=None):
         "--injury-time",
         type=float,
         default=0.0,
-        help="injury time in seconds; 0 applies it at build time",
+        help="time of the weight drop in seconds; 0 applies the injury at build time",
     )
     p.add_argument(
         "--weights-snap-ms",

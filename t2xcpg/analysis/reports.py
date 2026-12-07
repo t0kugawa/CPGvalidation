@@ -3,6 +3,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from t2xcpg.analysis import fit as F
 from t2xcpg.analysis import reference as R
+from t2xcpg.params import BS_W
 
 SIDES = ("L", "R")
 COLORS = {"L": "C0", "R": "C3"}
@@ -152,7 +153,8 @@ def plot_rat_summary(result, path, label="model", title=None):
         syn = result["synergy"][s]
         for j, m in enumerate(syn["matches"], start=1):
             rat = syn[f"rat_temporal_{j}"]
-            model = np.roll(syn["model_temporal"][j - 1] * m["sign"], m["shift_points"])
+            flip = m["sign"] * (1.0 if m["corr"] >= 0 else -1.0)
+            model = np.roll(syn["model_temporal"][j - 1] * flip, m["shift_points"])
             ax.plot(phase, _z(rat), color=f"C{2 * k + j - 1}", alpha=0.5, label=f"rat {s}{j}")
             ax.plot(
                 phase,
@@ -209,18 +211,30 @@ def plot_recovery(run_dir, path, window_ms=5000.0):
     ax.set_ylabel("mean weight (pA)")
     ax.set_title("Plastic BS->RG weights")
     ax = fig.add_subplot(gs[0, 1])
-    base = piv.iloc[0]
-    for kind in ("e", "f"):
-        ratio = (
-            piv[f"bs_{kind}_L"]
-            / piv[f"bs_{kind}_R"]
-            / (base[f"bs_{kind}_L"] / base[f"bs_{kind}_R"])
-        )
-        ax.plot(piv.index / 1000.0, ratio, label=f"{kind} L/R")
-    ax.axhline(0.9, ls=":", color="k", label="90 % of intact")
+
+    def dropped(side):
+        return min(float(piv[f"bs_{kind}_{side}"].min()) for kind in ("e", "f")) < 0.5 * float(BS_W)
+
+    if dropped("L") and dropped("R"):
+        for kind, label in (("e", "E"), ("f", "F")):
+            weight = piv[[f"bs_{kind}_{s}" for s in SIDES]].mean(axis=1)
+            ax.plot(piv.index / 1000.0, weight / float(BS_W), label=f"BS->RG-{label} (mean L/R)")
+        ax.axhline(0.9, ls=":", color="k", label="90 % of intact")
+        ax.set_ylabel("restored / intact")
+        ax.set_title("Restoration of all BS->RG loops")
+    else:
+        base = piv.iloc[0]
+        for kind in ("e", "f"):
+            ratio = (
+                piv[f"bs_{kind}_L"]
+                / piv[f"bs_{kind}_R"]
+                / (base[f"bs_{kind}_L"] / base[f"bs_{kind}_R"])
+            )
+            ax.plot(piv.index / 1000.0, ratio, label=f"{kind} L/R")
+        ax.axhline(0.9, ls=":", color="k", label="90 % of intact")
+        ax.set_ylabel("injured / intact")
+        ax.set_title("Restoration of the injured side")
     ax.set_xlabel("time (s)")
-    ax.set_ylabel("injured / intact")
-    ax.set_title("Restoration of the injured side")
     ax = fig.add_subplot(gs[1, 0])
     bins = np.arange(0.0, t.max() + window_ms, window_ms)
     corr = {s: [] for s in SIDES}

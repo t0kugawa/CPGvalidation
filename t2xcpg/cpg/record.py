@@ -80,17 +80,19 @@ def _set_bs_rate(nodes, side, kind, rate):
 
 
 def _apply_injury(nodes, side, fraction, stdp_bs, relay_bs=False):
-    for kind in ("e", "f"):
-        target = nodes[f"rg_{kind}_{side}"]
-        if stdp_bs or relay_bs:
-            source = nodes[f"bs_{kind}_relay_{side}"]
-        else:
-            source = nodes[f"bs_{kind}_{side}"]
-        conns = nest.GetConnections(source=source, target=target)
-        if len(conns) == 0:
-            continue
-        weights = np.asarray(conns.get("weight", output="array"), dtype=float)
-        conns.set({"weight": weights * float(fraction)})
+    sides = SIDES if side == "both" else (side,)
+    for s in sides:
+        for kind in ("e", "f"):
+            target = nodes[f"rg_{kind}_{s}"]
+            if stdp_bs or relay_bs:
+                source = nodes[f"bs_{kind}_relay_{s}"]
+            else:
+                source = nodes[f"bs_{kind}_{s}"]
+            conns = nest.GetConnections(source=source, target=target)
+            if len(conns) == 0:
+                continue
+            weights = np.asarray(conns.get("weight", output="array"), dtype=float)
+            conns.set({"weight": weights * float(fraction)})
 
 
 def _snapshot_weights(nodes, stdp_bs):

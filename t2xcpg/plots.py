@@ -15,6 +15,7 @@ import pandas as pd
 from t2xcpg.analysis import fit as F
 from t2xcpg.analysis import reference as R
 from t2xcpg.analysis import reports
+from t2xcpg.params import BS_W
 
 SIDES = ("L", "R")
 
@@ -192,7 +193,8 @@ def plot_synergy(result, path):
     for ax, s in zip(axes, SIDES):
         syn = result["synergy"][s]
         for k, match in enumerate(syn["matches"], start=1):
-            model = syn["model_temporal"][k - 1] * match["sign"]
+            flip = match["sign"] * (1.0 if match["corr"] >= 0 else -1.0)
+            model = syn["model_temporal"][k - 1] * flip
             rat = syn[f"rat_temporal_{k}"]
             shift = match["shift_points"]
             ax.plot(phase, _z(rat), color=f"C{k - 1}", label=f"rat syn {k}")
@@ -265,17 +267,29 @@ def plot_injury(log, path):
     axes[0].set_title("BS->RG weights")
     axes[0].legend(fontsize=7)
     base = pivot.iloc[0]
-    for kind in ("e", "f"):
-        ratio = (
-            pivot[f"bs_{kind}_L"]
-            / pivot[f"bs_{kind}_R"]
-            / (base[f"bs_{kind}_L"] / base[f"bs_{kind}_R"])
-        )
-        axes[1].plot(pivot.index / 1000.0, ratio, label=f"{kind} L/R")
-    axes[1].axhline(0.9, ls=":", color="k", label="90% of intact")
+
+    def dropped(side):
+        return min(float(pivot[f"bs_{kind}_{side}"].min()) for kind in ("e", "f")) < 0.5 * float(BS_W)
+
+    if dropped("L") and dropped("R"):
+        for kind, label in (("e", "E"), ("f", "F")):
+            weight = pivot[[f"bs_{kind}_{s}" for s in SIDES]].mean(axis=1)
+            axes[1].plot(pivot.index / 1000.0, weight / float(BS_W), label=f"{label} (mean L/R)")
+        axes[1].axhline(0.9, ls=":", color="k", label="90% of intact")
+        axes[1].set_ylabel("restored / intact")
+        axes[1].set_title("Recovery of all BS->RG loops")
+    else:
+        for kind in ("e", "f"):
+            ratio = (
+                pivot[f"bs_{kind}_L"]
+                / pivot[f"bs_{kind}_R"]
+                / (base[f"bs_{kind}_L"] / base[f"bs_{kind}_R"])
+            )
+            axes[1].plot(pivot.index / 1000.0, ratio, label=f"{kind} L/R")
+        axes[1].axhline(0.9, ls=":", color="k", label="90% of intact")
+        axes[1].set_ylabel("injured / intact (normalised)")
+        axes[1].set_title("Recovery of the injured side")
     axes[1].set_xlabel("time (s)")
-    axes[1].set_ylabel("injured / intact (normalised)")
-    axes[1].set_title("Recovery of the injured side")
     axes[1].legend(fontsize=7)
     for ax in axes:
         ax.grid(alpha=0.3)

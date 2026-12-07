@@ -26,7 +26,7 @@ def connect_core(
     else:
         bs_conn = {"rule": "pairwise_bernoulli", "p": float(bs_p)}
     for s in SIDES:
-        bs_scale = injury_fraction if injury_side == s else 1.0
+        bs_scale = injury_fraction if injury_side in (s, "both") else 1.0
         if use_bs_relay and bs_per_target:
             for kind, rg in (("e", "rg_e"), ("f", "rg_f")):
                 pgs = nodes[f"bs_{kind}_{s}"]
