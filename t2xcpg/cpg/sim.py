@@ -56,6 +56,7 @@ def run(
     weights_csv=None,
     weights_snap_csv=None,
     weights_snap_ms=2000.0,
+    phantom_trial=None,
 ):
     stdp_cut = stdp if stdp_cut is None else stdp_cut
     stdp_bs = stdp if stdp_bs is None else stdp_bs
@@ -115,6 +116,20 @@ def run(
         raise ValueError(f"unknown start_mode {start_mode!r}")
     leg = Leg(dt_ms=DT)
     leg.reset()
+    if phantom_trial:
+        from t2xcpg.analysis.mocap import MocapLoader
+
+        loader = MocapLoader(phantom_trial, dt_ms=DT)
+        ang = loader.resample()
+        for s in SIDES:
+            leg.set_phantom_lengths(
+                s,
+                float(np.mean(ang[f"seg_thigh_{s}"])) / 1000.0,
+                float(np.mean(ang[f"seg_shank_{s}"])) / 1000.0,
+                float(np.mean(ang[f"seg_foot_{s}"])) / 1000.0,
+            )
+        leg.prepare_phantom(ang)
+        leg.reset()
     renderer = None
     writer = None
     render_every = max(1, int(round(1000.0 / (render_fps * DT))))
@@ -215,6 +230,13 @@ def run(
             row[f"ia_f_{s}"] = getattr(inp, f"ia_rate_F_{s}")
             row[f"ib_e_{s}"] = getattr(inp, f"ib_rate_E_{s}")
             row[f"ib_f_{s}"] = getattr(inp, f"ib_rate_F_{s}")
+            if phantom_trial:
+                po = leg.phantom_out.get(s)
+                if po:
+                    row[f"contact_ref_{s}"] = po["contact"]
+                    row[f"foot_x_ref_{s}"] = po["foot_x"] - po["hip_x"]
+                    row[f"foot_z_ref_{s}"] = po["foot_z"]
+                    row[f"ankle_ref_{s}"] = po["ankle"]
             for name in (
                 "rg_e",
                 "rg_f",

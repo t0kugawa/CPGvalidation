@@ -67,6 +67,39 @@ class Leg:
             ]
             for s in SIDES
         }
+        self.j_hip_ref = {s: self._jid(f"hip_ref_{s}") for s in SIDES}
+        self.j_knee_ref = {s: self._jid(f"knee_ref_{s}") for s in SIDES}
+        self.j_ankle_ref = {s: self._jid(f"ankle_ref_{s}") for s in SIDES}
+        self.act_hip_ref = {s: self._aid(f"hip_ref_ctrl_{s}") for s in SIDES}
+        self.act_knee_ref = {s: self._aid(f"knee_ref_ctrl_{s}") for s in SIDES}
+        self.act_ankle_ref = {s: self._aid(f"ankle_ref_ctrl_{s}") for s in SIDES}
+        self.act_toe_ref = {s: self._aid(f"toe_ref_ctrl_{s}") for s in SIDES}
+        self.ref_pelvis = {
+            s: mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, f"pelvis_ref_{s}")
+            for s in SIDES
+        }
+        self.ref_mocap = {s: int(self.model.body_mocapid[self.ref_pelvis[s]]) for s in SIDES}
+        self.ref_base_y = {s: float(self.model.body_pos[self.ref_pelvis[s], 1]) for s in SIDES}
+        self.ref_foot_bodies = {
+            s: [
+                mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, n)
+                for n in (f"foot_ref_{s}", f"toe_ref_{s}")
+            ]
+            for s in SIDES
+        }
+        self.ref_foot_geoms = {
+            s: [
+                gid
+                for gid in range(self.model.ngeom)
+                if int(self.model.geom_bodyid[gid]) in set(self.ref_foot_bodies[s])
+            ]
+            for s in SIDES
+        }
+        self.phantom_ground = self._gid("phantom_ground")
+        self.phantom = None
+        self.phantom_index = 0
+        self.phantom_out = {}
+        self.phantom_z_offset = 0.0
         self.cut_site_ids = {s: self._cut_site_ids(s) for s in SIDES}
         self.cut_site_names = {
             s: tuple(
@@ -322,8 +355,7 @@ class Leg:
         self._apply_belt(lo + TREADMILL_PENETRATION_M)
         return self.belt_z
 
-    def set_limb_lengths(self, side: str, thigh: float, shank: float, foot: float):
-        prefix = "m"
+    def _scale_limb(self, prefix: str, side: str, thigh: float, shank: float, foot: float):
         kids = (
             (f"shank_{prefix}_{side}", thigh),
             (f"foot_{prefix}_{side}", shank),
@@ -351,6 +383,73 @@ class Leg:
                     self.model.site_pos[sid] *= ratio
         mujoco.mj_setConst(self.model, self.data)
         self.calibrate_spindles()
+
+    def set_limb_lengths(self, side: str, thigh: float, shank: float, foot: float):
+        self._scale_limb("m", side, thigh, shank, foot)
+
+    def set_phantom_lengths(self, side: str, thigh: float, shank: float, foot: float):
+        self._scale_limb("ref", side, thigh, shank, foot)
+
+    def _set_ref_state(self, side: str, angles, i: int):
+        for jid, key in (
+            (self.j_hip_ref[side], f"hip_{side}"),
+            (self.j_knee_ref[side], f"knee_{side}"),
+            (self.j_ankle_ref[side], f"ankle_{side}"),
+        ):
+            self.data.qpos[self.model.jnt_qposadr[jid]] = float(angles[key][i])
+        moc = self.ref_mocap[side]
+        self.data.mocap_pos[moc, 0] = float(angles[f"hip_x_{side}"][i]) / 1000.0
+        self.data.mocap_pos[moc, 1] = self.ref_base_y[side]
+        self.data.mocap_pos[moc, 2] = float(angles[f"hip_z_{side}"][i]) / 1000.0 + self.phantom_z_offset
+
+    def prepare_phantom(self, angles):
+        self.phantom = angles
+        self.phantom_index = 0
+        self.phantom_z_offset = 0.0
+        lows = []
+        for s in SIDES:
+            n = len(angles[f"ankle_{s}"])
+            stride = max(1, n // 200)
+            for i in range(0, n, stride):
+                self._set_ref_state(s, angles, i)
+                mujoco.mj_kinematics(self.model, self.data)
+                lows.append(self._foot_lowest_z(self.ref_foot_geoms[s]))
+        if lows:
+            top = float(np.percentile(lows, 5))
+            floor = (self.belt_z + 0.002) if self.belt_z is not None else top
+            if top < floor:
+                self.phantom_z_offset = floor - top
+                top = floor
+            self.model.geom_pos[self.phantom_ground, 2] = top - float(
+                self.model.geom_size[self.phantom_ground, 2]
+            )
+            mujoco.mj_setConst(self.model, self.data)
+
+    def _drive_phantom(self):
+        if self.phantom is None:
+            return
+        i = min(self.phantom_index, len(self.phantom["ankle_L"]) - 1)
+        for s in SIDES:
+            self.data.ctrl[self.act_hip_ref[s]] = float(self.phantom[f"hip_{s}"][i])
+            self.data.ctrl[self.act_knee_ref[s]] = float(self.phantom[f"knee_{s}"][i])
+            self.data.ctrl[self.act_ankle_ref[s]] = float(self.phantom[f"ankle_{s}"][i])
+            self.data.ctrl[self.act_toe_ref[s]] = 0.0
+            self._set_ref_state(s, self.phantom, i)
+        self.phantom_index += 1
+
+    def _read_phantom(self):
+        out = {}
+        for s in SIDES:
+            x, z = self._foot_lowest(self.ref_foot_geoms[s])
+            _, forces = self._contact_points(self.ref_foot_bodies[s])
+            out[s] = {
+                "contact": float(np.sum(forces)),
+                "foot_x": float(x),
+                "foot_z": float(z),
+                "hip_x": float(self.data.mocap_pos[self.ref_mocap[s], 0]),
+                "ankle": float(self.data.qpos[self.model.jnt_qposadr[self.j_ankle_ref[s]]]),
+            }
+        self.phantom_out = out
 
     def calibrate_spindles(self):
         for s in SIDES:
@@ -447,9 +546,11 @@ class Leg:
             hip_ref, knee_ref, _ = ref[s]
             self.data.ctrl[self.act_hip_m[s]] = hip_ref
             self.data.ctrl[self.act_knee_m[s]] = knee_ref
+        self._drive_phantom()
         n_substeps = max(1, int(round(self.dt_ms / 1000.0 / self.physics_dt)))
         for _ in range(n_substeps):
             mujoco.mj_step(self.model, self.data)
+        self._read_phantom()
         self.time_ms += self.dt_ms
         sensory = {}
         for s in SIDES:

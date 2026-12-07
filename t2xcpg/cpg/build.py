@@ -1,4 +1,6 @@
 import nest
+
+nest.set_verbosity("M_ERROR")
 import numpy as np
 from t2xcpg.params import *
 from t2xcpg.cpg.cells import RG, EXC, FS, MN
