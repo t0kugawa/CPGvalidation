@@ -213,7 +213,7 @@ Measured tied-belt rat values from `rat_reference.locomotion_targets()` (n = 490
 `run.h5`: `drive_E/F`, `ankle`, `knee`, `hip`, `foot_x/z`, `contact`, `cut`, `ia_e/f`,
 `ib_e/f`, and the rates of `rg_e/f`, `m_e/f`, `v0d`, `v0v`, `in1`, `r_e` for both sides.
 Duty factor, stride length, ankle waveform, phase relations and the segment-elevation
-synergy are derived from this table by `model/rat_fit.py` — the plots never re-simulate.
+synergy are derived from this table by `t2xcpg/analysis/fit.py` — the plots never re-simulate.
 
 ### 5.3 Comparisons (PI chose all four)
 
@@ -222,13 +222,13 @@ synergy are derived from this table by `model/rat_fit.py` — the plots never re
 3. **Ankle waveform** — model ankle vs the ankle reconstructed from the zenodo markers.
 4. **Temporal synergy** — model segment elevations vs `*TemporalSynergy*Table.csv`.
 
-### 5.4 Implementation (`model/rat_fit.py`, `model/rat_reference.py`)
+### 5.4 Implementation (`t2xcpg/analysis/fit.py`, `t2xcpg/analysis/reference.py`)
 
-`model/rat_reference.py` reads the zenodo data only: tied-belt locomotion targets, the
+`t2xcpg/analysis/reference.py` reads the zenodo data only: tied-belt locomotion targets, the
 per-cycle joint angles reconstructed from the IC/GT/KN/EA/MH markers of the 12 m/min tied
 trials, and the published temporal/spatial synergy components.
 
-`model/rat_fit.py` reads a run log (CSV or H5) and compares **the same quantities
+`t2xcpg/analysis/fit.py` reads a run log (CSV or H5) and compares **the same quantities
 measured the same way on both sides**:
 
 - **Duty factor.** The published value (0.661 / 0.678, from footprints) is the ground

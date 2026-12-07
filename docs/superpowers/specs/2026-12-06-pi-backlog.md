@@ -93,9 +93,9 @@ allowed to restore the rhythm or whether residual BS drive is required.
    but the asymmetry should be removed or explained.
 3. **Low RG rate.** RG fires at ~1.5 Hz, which forced the V-cell relay gain to 8. A higher
    intrinsic RG rate would make the relay less extreme.
-4. ~~**Temporary vs repo code.**~~ Resolved: the harness is now `model/bilateral.py`, and
+4. ~~**Temporary vs repo code.**~~ Resolved: the harness is now `t2xcpg/cpg/sim.py`, and
    `run.py` / `generate_plots.py` are the single entry points with CSV+H5 logs.
-5. **Stale skeleton.** `t2xcpg/` is an incomplete skeleton and `model/ia.py`, `model/ib.py`
+5. **Stale skeleton.** `t2xcpg/` is an incomplete skeleton and `t2xcpg/ia.py`, `t2xcpg/ib.py`
    are empty placeholders; consolidate or remove later.
 
 ## Status (2026-12-06, end of day)

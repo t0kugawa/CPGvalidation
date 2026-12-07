@@ -64,7 +64,7 @@ Out of scope for now:
 - The physical **target limb was removed from the scene**: it did not feed any signal
   back into the CPG, stood on the same belt with different segment lengths, and its feet
   collided with the treadmill. The rat comparison now uses the marker data directly
-  (`model/rat_reference.py`). If a dataset-driven phantom is ever needed, it must live in
+  (`t2xcpg/analysis/reference.py`). If a dataset-driven phantom is ever needed, it must live in
   a separate space with its own ground (design decision, PI 2026-12-06).
 
 ## 5. Neuron model and presets
@@ -192,7 +192,7 @@ will be added to this section while each circuit is calibrated.
 
 ### 9.1 CUT (cutaneous, plantar contact)
 
-- Source: MuJoCo plantar contact force through `model/cut.py` (`PlantarCut`, `CUTAfferent`).
+- Source: MuJoCo plantar contact force through `t2xcpg/rig/afferents.py` (`PlantarCut`, `CUTAfferent`).
   The XML defines 8 `rct_*` sites per controlled foot (heel 3, mid 2, fore 2, toe 1).
 - Rate: sigmoid of local pressure, low-passed; hard saturation at
   `cut_rate_max_hz = 120 Hz` per site. The cap is intentional: a site cannot fire faster
@@ -477,7 +477,7 @@ mechanical limits (the separate drive/decoder issue already noted).
 | D22 | Bilateral start is anti-phase: `RG-F_L +500 pA` and `RG-E_R +500 pA`, 60 ms. | In-phase and anti-phase are both stable; the network must be initialised in the desired one. |
 | D23 | Renshaw strength `r=0.5` (`MN→R 1.5 pA`, `R⊣MN -2.0 pA`, `p=0.50`). | Best anti-phase correlation with mild MN suppression and `R` at ~49 Hz. |
 | D24 | Ankle joint range widened from `[0.19, 1.10]` to `[-0.25, 2.00]` rad. | The old stop clipped 53-79 % of the rat marker-derived ankle trajectory (raw -0.20..1.99 rad). The 5 s validation keeps the gait (corr -0.63/-0.65, 6/6 cycles, `corr_LR` -0.54) and the ankle excursion grows to 2.26 rad. |
-| D25 | The physical target limb is removed from the scene; the rat reference comes from marker data (`model/rat_reference.py`). | The target fed no signal back to the CPG, used different segment lengths on the same belt, and its feet collided with the treadmill. A phantom, if needed later, must live in a separate space with its own ground. |
+| D25 | The physical target limb is removed from the scene; the rat reference comes from marker data (`t2xcpg/analysis/reference.py`). | The target fed no signal back to the CPG, used different segment lengths on the same belt, and its feet collided with the treadmill. A phantom, if needed later, must live in a separate space with its own ground. |
 | D26 | Rig limb rescaled to the rat reference: thigh 30.49 mm, shank 35.50 mm, foot 21.54 mm (mean of 70 tied-belt trials, both sides). | The original rig segments (34.2/36.9/22.4 mm) were 4-11 % longer than the rat. Applied at Leg construction; geoms, muscle attachment sites, CUT sites and spindle references scale with the bones. |
 | D27 | Ankle spring reference tuning (0.65 -> 1.15/1.20/1.25) was tested and rejected; reverted to 0.65. | 1.15 looked acceptable at 5 s (corr -0.57/-0.61, corr_LR -0.49) but degraded at 15 s (corr_LR -0.39, stride 45 mm, synergy 2 ~0.5); 1.20-1.25 put the absolute ankle inside the rat SD but collapsed the bilateral anti-phase (corr_LR -0.22). The 1.0 Hz / 0.45 / 0.40 reference was also rejected (stride 37 mm). The validated spring stays at 0.65 and the absolute ankle offset is reported as a rig property. |
 | D28 | Ankle decoder bias (SOL drive offset) tested 0.10-0.30 and not adopted (default 0). | 0.10-0.20 shifts the stance ankle from 1.92 to 1.60-1.86 rad at 5 s but the effect washes out by 15 s (1.85/1.92); 0.30 reaches the rat band only by destroying the rhythm (stride 24 mm). The stance posture is set by the digitigrade foot/contact mechanics, not by the CPG drive. The option stays in the code (`--decoder-bias`). |
@@ -495,6 +495,6 @@ mechanical limits (the separate drive/decoder issue already noted).
 - `tinycpg/cpg_2legs_fast.py` (git HEAD): Izhikevich presets and RG self-excitation
   topology; timer-driven, not reused as a model.
 - `t2xcpg/leg.py` (git HEAD): Ib and commissural V-cell wiring reference.
-- `model/params.py`: biomechanics and afferent constants.
-- `model/cut.py`: `CUTAfferent`, `PlantarCut`, `ContactPhase`, `IaAfferent`, `IbAfferent`.
-- `model/adapter.py`: `CPGInput`, `CPGOutput`, `CPGAdapter`.
+- `t2xcpg/params.py`: biomechanics and afferent constants.
+- `t2xcpg/rig/afferents.py`: `CUTAfferent`, `PlantarCut`, `ContactPhase`, `IaAfferent`, `IbAfferent`.
+- `t2xcpg/io.py`: `CPGInput`, `CPGOutput`, `CPGAdapter`.
