@@ -38,12 +38,19 @@ def _save(fig, path):
     print("saved", path)
 
 
-def plot_diagnostics(run, path):
+def _rolling(x, k=1):
+    x = np.asarray(x, dtype=float)
+    if k <= 1 or len(x) < k:
+        return x
+    return pd.Series(x).rolling(k, center=True, min_periods=1).mean().to_numpy()
+
+
+def plot_diagnostics(run, path, smooth=1):
     t = run["t_ms"].to_numpy() / 1000.0
     fig, axes = plt.subplots(3, 1, figsize=(10, 8), sharex=True)
     for s in SIDES:
-        axes[0].plot(t, run[f"drive_E_{s}"], label=f"E_{s} (SOL)")
-        axes[0].plot(t, run[f"drive_F_{s}"], "--", label=f"F_{s} (TA)")
+        axes[0].plot(t, _rolling(run[f"drive_E_{s}"], smooth), label=f"E_{s} (SOL)")
+        axes[0].plot(t, _rolling(run[f"drive_F_{s}"], smooth), "--", label=f"F_{s} (TA)")
         axes[1].plot(t, run[f"ankle_{s}"], label=f"ankle {s}")
         axes[2].plot(t, run[f"contact_{s}"], label=f"contact {s}")
     axes[0].set_ylabel("MN drive")
@@ -316,6 +323,11 @@ def main(argv=None):
     p = argparse.ArgumentParser(description="Generate plots from a run log")
     p.add_argument("run", help="run directory, or the CSV/H5 log itself")
     p.add_argument("--out", default=None, help="plot directory")
+    p.add_argument(
+        "--window",
+        default=None,
+        help="extra comparison over a sub-window in seconds, 'START:END'",
+    )
     args = p.parse_args(argv)
     log = args.run
     run_dir = log if os.path.isdir(log) else os.path.dirname(os.path.abspath(log))
@@ -358,6 +370,27 @@ def main(argv=None):
         print("\n".join("phantom " + line for line in psummary.splitlines()))
         with open(os.path.join(out, "phantom_summary.txt"), "w") as fh:
             fh.write(psummary + "\n")
+    if args.window:
+        start_s, end_s = (float(v) for v in args.window.split(":"))
+        a_ms, b_ms = start_s * 1000.0, end_s * 1000.0
+        window = F.compare(log, t0_ms=a_ms, t1_ms=b_ms)
+        extra = ()
+        if "contact_ref_L" in run.columns:
+            extra = ((F.compare(log, t0_ms=a_ms, t1_ms=b_ms, source="phantom"), "phantom"),)
+        reports.plot_window_summary(
+            window,
+            os.path.join(out, "report5_window_comparison.png"),
+            title=f"Recovered window {start_s:g}-{end_s:g} s - model, phantom and rat",
+            extra=extra,
+        )
+        mask = (run["t_ms"] >= a_ms) & (run["t_ms"] < b_ms)
+        plot_diagnostics(
+            run.loc[mask], os.path.join(out, "report6_window_activity.png"), smooth=5
+        )
+        wsummary = summarise(window)
+        print(f"window {start_s:g}-{end_s:g} s\n" + wsummary)
+        with open(os.path.join(out, "window_summary.txt"), "w") as fh:
+            fh.write(wsummary + "\n")
 
 
 if __name__ == "__main__":

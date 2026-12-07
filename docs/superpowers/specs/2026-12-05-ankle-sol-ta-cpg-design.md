@@ -512,7 +512,9 @@ therefore comes from a physical replay of the dataset, not from a number.
 - The delivered injury artifact is `runs/final60_full`: the same phantom replay plus STDP,
   with every BS→RG projection dropped to 10 % at 3 s and restored above the intact weight
   by 60 s (see the PI-tasks design, §6.5). It is the only run that has both the phantom
-  target and the bilateral recovery in one log.
+  target and the bilateral recovery in one log. `plots.py --window 45:60` adds
+  `report5_window_comparison.png` (rat, phantom and model in the recovered window) and
+  `report6_window_activity.png`; the presentation set is copied to `runs/presentation/`.
 
 ## 12. Decisions log
 

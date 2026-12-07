@@ -9,6 +9,22 @@ SIDES = ("L", "R")
 COLORS = {"L": "C0", "R": "C3"}
 
 
+def _savefig(fig, path, dpi):
+    import time
+    import os
+
+    for attempt in range(6):
+        try:
+            fig.savefig(path, dpi=dpi)
+            break
+        except OSError:
+            if attempt == 5:
+                raise
+            time.sleep(0.5)
+    plt.close(fig)
+    print("saved", path)
+
+
 def _phase_spans(contact, threshold=0.5):
     above = np.asarray(contact, dtype=float) > threshold
     edges = np.flatnonzero(np.diff(np.r_[False, above, False].astype(int)))
@@ -98,31 +114,36 @@ def plot_activity(run, path, threshold=0.5):
         ax[-1].set_xlabel("time (s)")
     fig.suptitle("Full circuit activity - both legs", fontsize=14)
     fig.tight_layout()
-    fig.savefig(path, dpi=120)
-    plt.close(fig)
-    print("saved", path)
+    _savefig(fig, path, 120)
 
 
-def plot_rat_summary(result, path, label="model", title=None):
+def plot_rat_summary(result, path, label="model", title=None, extra=()):
+    sources = [(result, label)] + list(extra)
+    n_bars = len(sources) + 1
+    width = 0.8 / n_bars
+    rat_off = -0.4 + 0.5 * width
+    src_off = [rat_off + width * (i + 1) for i in range(len(sources))]
     fig = plt.figure(figsize=(13, 8))
     gs = fig.add_gridspec(2, 3)
     ax = fig.add_subplot(gs[0, 0])
     x = np.arange(2)
-    ax.bar(x - 0.2, [result["duty"][s]["rat"] for s in SIDES], 0.4, label="rat")
-    ax.bar(x + 0.2, [result["duty"][s]["model"] for s in SIDES], 0.4, label=label)
+    ax.bar(x + rat_off, [result["duty"][s]["rat"] for s in SIDES], width, label="rat")
+    for off, (res, lab) in zip(src_off, sources):
+        ax.bar(x + off, [res["duty"][s]["model"] for s in SIDES], width, label=lab)
     for i, s in enumerate(SIDES):
         cyc = np.asarray(result["duty"][s]["rat_cycles"], dtype=float)
         if cyc.size:
-            ax.vlines(i - 0.2, np.percentile(cyc, 10), np.percentile(cyc, 90), color="k", lw=1)
+            ax.vlines(i + rat_off, np.percentile(cyc, 10), np.percentile(cyc, 90), color="k", lw=1)
     ax.set_xticks(x, list(SIDES))
     ax.set_title("Duty factor (per cycle)")
     ax.set_ylim(0, 1)
     ax = fig.add_subplot(gs[0, 1])
-    ax.bar(x - 0.2, [result["stride"][s]["rat"] for s in SIDES], 0.4, label="rat")
-    ax.bar(x + 0.2, [result["stride"][s]["model"] for s in SIDES], 0.4, label=label)
+    ax.bar(x + rat_off, [result["stride"][s]["rat"] for s in SIDES], width, label="rat")
+    for off, (res, lab) in zip(src_off, sources):
+        ax.bar(x + off, [res["stride"][s]["model"] for s in SIDES], width, label=lab)
     for i, s in enumerate(SIDES):
         ax.vlines(
-            i - 0.2,
+            i + rat_off,
             result["stride"][s]["rat_p10"],
             result["stride"][s]["rat_p90"],
             color="k",
@@ -131,8 +152,9 @@ def plot_rat_summary(result, path, label="model", title=None):
     ax.set_xticks(x, list(SIDES))
     ax.set_title("Stride (body frame, mm)")
     ax = fig.add_subplot(gs[0, 2])
-    ax.bar(x - 0.2, [result["speed"][s]["rat"] for s in SIDES], 0.4, label="rat")
-    ax.bar(x + 0.2, [result["speed"][s]["model"] for s in SIDES], 0.4, label=label)
+    ax.bar(x + rat_off, [result["speed"][s]["rat"] for s in SIDES], width, label="rat")
+    for off, (res, lab) in zip(src_off, sources):
+        ax.bar(x + off, [res["speed"][s]["model"] for s in SIDES], width, label=lab)
     ax.set_xticks(x, list(SIDES))
     ax.set_title("Implied speed (mm/s)")
     phase = np.linspace(0.0, 1.0, 300, endpoint=False)
@@ -141,11 +163,15 @@ def plot_rat_summary(result, path, label="model", title=None):
         a = result["ankle"][s]
         ax.plot(phase, a["rat_mean"], label="rat")
         ax.fill_between(phase, a["rat_mean"] - a["rat_sd"], a["rat_mean"] + a["rat_sd"], alpha=0.2)
-        ax.plot(phase, a["model_mean"], label=label)
-        ax.fill_between(
-            phase, a["model_mean"] - a["model_sd"], a["model_mean"] + a["model_sd"], alpha=0.2
-        )
-        ax.set_title(f"Ankle {s} (r={a['corr_zero_shift']:.2f})")
+        r_text = []
+        for res, lab in sources:
+            a = res["ankle"][s]
+            ax.plot(phase, a["model_mean"], label=lab)
+            ax.fill_between(
+                phase, a["model_mean"] - a["model_sd"], a["model_mean"] + a["model_sd"], alpha=0.2
+            )
+            r_text.append(f"{lab} r={a['corr_zero_shift']:.2f}")
+        ax.set_title(f"Ankle {s} ({', '.join(r_text)})")
         ax.set_xlabel("phase")
         ax.legend(fontsize=8)
     ax = fig.add_subplot(gs[1, 2])
@@ -153,16 +179,19 @@ def plot_rat_summary(result, path, label="model", title=None):
         syn = result["synergy"][s]
         for j, m in enumerate(syn["matches"], start=1):
             rat = syn[f"rat_temporal_{j}"]
-            flip = m["sign"] * (1.0 if m["corr"] >= 0 else -1.0)
-            model = np.roll(syn["model_temporal"][j - 1] * flip, m["shift_points"])
             ax.plot(phase, _z(rat), color=f"C{2 * k + j - 1}", alpha=0.5, label=f"rat {s}{j}")
-            ax.plot(
-                phase,
-                _z(model),
-                "--",
-                color=f"C{2 * k + j - 1}",
-                label=f"{label} {s}{j} (|r|={abs(m['corr']):.2f})",
-            )
+            for res, lab in sources:
+                syn_src = res["synergy"][s]
+                match = syn_src["matches"][j - 1]
+                flip = match["sign"] * (1.0 if match["corr"] >= 0 else -1.0)
+                model = np.roll(syn_src["model_temporal"][j - 1] * flip, match["shift_points"])
+                ax.plot(
+                    phase,
+                    _z(model),
+                    "--" if lab == sources[0][1] else ":",
+                    color=f"C{2 * k + j - 1}",
+                    label=f"{lab} {s}{j} (|r|={abs(match['corr']):.2f})",
+                )
     ax.set_title("Temporal synergy")
     ax.set_xlabel("phase")
     ax.legend(fontsize=6, ncol=2)
@@ -172,9 +201,99 @@ def plot_rat_summary(result, path, label="model", title=None):
             a.legend(fontsize=7)
     fig.suptitle(title or f"{label.capitalize()} vs rat - all compared parameters", fontsize=14)
     fig.tight_layout()
-    fig.savefig(path, dpi=140)
-    plt.close(fig)
-    print("saved", path)
+    _savefig(fig, path, 140)
+
+
+def plot_window_summary(result, path, label="model", title=None, extra=()):
+    sources = [(result, label)] + list(extra)
+    n_bars = len(sources) + 1
+    width = 0.8 / n_bars
+    rat_off = -0.4 + 0.5 * width
+    src_off = [rat_off + width * (i + 1) for i in range(len(sources))]
+    fig = plt.figure(figsize=(14, 10))
+    gs = fig.add_gridspec(3, 6, height_ratios=(1.0, 1.0, 1.0))
+    x = np.arange(2)
+    panels = (
+        (gs[0, 0:2], "duty", "Duty factor (per cycle)"),
+        (gs[0, 2:4], "stride", "Stride (body frame, mm)"),
+        (gs[0, 4:6], "speed", "Implied speed (mm/s)"),
+    )
+    for spec, key, name in panels:
+        ax = fig.add_subplot(spec)
+        ax.bar(x + rat_off, [result[key][s]["rat"] for s in SIDES], width, label="rat")
+        for off, (res, lab) in zip(src_off, sources):
+            ax.bar(x + off, [res[key][s]["model"] for s in SIDES], width, label=lab)
+        if key == "duty":
+            for i, s in enumerate(SIDES):
+                cyc = np.asarray(result["duty"][s]["rat_cycles"], dtype=float)
+                if cyc.size:
+                    ax.vlines(
+                        i + rat_off, np.percentile(cyc, 10), np.percentile(cyc, 90), color="k", lw=1
+                    )
+        if key == "stride":
+            for i, s in enumerate(SIDES):
+                ax.vlines(
+                    i + rat_off,
+                    result["stride"][s]["rat_p10"],
+                    result["stride"][s]["rat_p90"],
+                    color="k",
+                    lw=1,
+                )
+        ax.set_xticks(x, list(SIDES))
+        ax.set_title(name)
+    phase = np.linspace(0.0, 1.0, 300, endpoint=False)
+    for k, s in enumerate(SIDES):
+        ax = fig.add_subplot(gs[1, 0:3] if k == 0 else gs[1, 3:6])
+        a = result["ankle"][s]
+        ax.plot(phase, a["rat_mean"], "k", lw=2, label="rat")
+        ax.fill_between(
+            phase, a["rat_mean"] - a["rat_sd"], a["rat_mean"] + a["rat_sd"], color="k", alpha=0.15
+        )
+        r_text = []
+        for idx, (res, lab) in enumerate(sources):
+            a = res["ankle"][s]
+            ax.plot(phase, a["model_mean"], f"C{idx}", label=lab)
+            ax.fill_between(
+                phase,
+                a["model_mean"] - a["model_sd"],
+                a["model_mean"] + a["model_sd"],
+                color=f"C{idx}",
+                alpha=0.15,
+            )
+            r_text.append(f"{lab} r={a['corr_zero_shift']:.2f}")
+        ax.set_title(f"Ankle {s} ({', '.join(r_text)})")
+        ax.set_xlabel("phase")
+        ax.set_ylabel("ankle angle (rad)")
+        ax.legend(fontsize=8)
+    for k, s in enumerate(SIDES):
+        ax = fig.add_subplot(gs[2, 0:3] if k == 0 else gs[2, 3:6])
+        syn = result["synergy"][s]
+        for j in (1, 2):
+            rat = syn[f"rat_temporal_{j}"]
+            ax.plot(phase, _z(rat), color=f"C{j - 1}", lw=2, label=f"rat syn {j}")
+        for idx, (res, lab) in enumerate(sources):
+            syn_src = res["synergy"][s]
+            for j in (1, 2):
+                match = syn_src["matches"][j - 1]
+                flip = match["sign"] * (1.0 if match["corr"] >= 0 else -1.0)
+                curve = np.roll(syn_src["model_temporal"][j - 1] * flip, match["shift_points"])
+                ax.plot(
+                    phase,
+                    _z(curve),
+                    "--" if idx == 0 else ":",
+                    color=f"C{j - 1}",
+                    label=f"{lab} syn {j} (|r|={abs(match['corr']):.2f})",
+                )
+        ax.set_title(f"{s} side temporal synergy")
+        ax.set_xlabel("phase")
+        ax.legend(fontsize=7, ncol=2)
+    for a in fig.axes:
+        a.grid(alpha=0.25)
+        if a.get_legend_handles_labels()[0]:
+            a.legend(fontsize=7)
+    fig.suptitle(title or "Windowed comparison - all compared parameters", fontsize=14)
+    fig.tight_layout()
+    _savefig(fig, path, 140)
 
 
 def _z(x):
@@ -268,6 +387,4 @@ def plot_recovery(run_dir, path, window_ms=5000.0):
         a.legend(fontsize=8)
     fig.suptitle("Recovery after partial BS->RG injury", fontsize=14)
     fig.tight_layout()
-    fig.savefig(path, dpi=140)
-    plt.close(fig)
-    print("saved", path)
+    _savefig(fig, path, 140)

@@ -387,12 +387,16 @@ def _phantom_columns(run):
     return out
 
 
-def compare(run_path, t0_ms=500.0, n_points=N_PHASE, source="model"):
+def compare(run_path, t0_ms=500.0, t1_ms=None, n_points=N_PHASE, source="model"):
     run = load_run(run_path)
     if source == "phantom":
         run = _phantom_columns(run)
     elif source != "model":
         raise ValueError(f"unknown source {source!r}")
+    if t1_ms is not None:
+        if t1_ms <= t0_ms:
+            raise ValueError(f"empty window {t0_ms}-{t1_ms} ms")
+        run = run[(run["t_ms"] >= t0_ms) & (run["t_ms"] < t1_ms)].reset_index(drop=True)
     t = run["t_ms"].to_numpy(dtype=float)
     dt = float(np.median(np.diff(t))) if len(t) > 1 else 10.0
     out = {

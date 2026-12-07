@@ -487,10 +487,12 @@ no restoration is possible. At `alpha=0.2` potentiation dominates, the intact si
   cross the 90 % line (E at ~32 s, F at ~50 s) and end just above the intact 8 pA. The gait
   collapses with the weight drop and returns: SOL/TA correlation −0.56/−0.62 (0.5-3 s) →
   −0.14/−0.15 (3-20 s) → −0.49/−0.39 (40-60 s), contact duty 0.31/0.38 → 0.19 → 0.32/0.34.
-  In the 40-60 s window the model is back to its own healthy phenotype (stride 51/52 mm,
-  speed 77/79 mm/s, ankle best |r| 0.74/0.67, synergy 1/2 0.95/0.56), not to the rat's.
-  Because `report2`/`report4` compare the whole trial, their numbers include the 3-25 s
-  transient and do not describe the recovered state.
+  In the 45-60 s window the model is back to its own healthy phenotype (stride 51.6/52.7 mm,
+  speed 78/80 mm/s, ankle best |r| 0.74/0.68, synergy 1/2 0.95/0.96 and 0.74/0.87), not to
+  the rat's. Because `report2`/`report4` compare the whole trial, their numbers include the
+  3-25 s transient and do not describe the recovered state; `plots.py --window 45:60` writes
+  `report5_window_comparison.png` (rat, phantom and model side by side) and
+  `report6_window_activity.png` for the presentation set in `runs/presentation/`.
 - The 15 s variant of the same protocol (`runs/final15_full`, injury at build time) reaches
   only 56 % / 34 % of intact and the gait keeps degrading, so 15 s is too short for the
   restoration claim; it is kept only as the short-format illustration.
@@ -528,8 +530,10 @@ runs, where it remains the meaningful quantity.
   optional render). Writes `run.csv`, `run.h5`, `summary.json`, and for plastic runs
   `weights.csv` (short runs) / `weights_snap.csv` (injury runs).
 - `generate_plots.py` — the single plotting entry point; reads only the logs and writes
-  the Task 3 figures, STDP weight traces and the injury recovery figure.
-- Acceptance artifact: `runs/validation/` (5 s run + `render.mp4` + plots).
+  the Task 3 figures, STDP weight traces and the injury recovery figure. `--window START:END`
+  adds a windowed comparison (`report5`, `report6`), used for the recovered 45-60 s window.
+- Acceptance artifact: `runs/validation/` (5 s run + `render.mp4` + plots). Presentation
+  set: `runs/presentation/` (recovered window, healthy validation, full recovery).
 
 ## 8. References
 
