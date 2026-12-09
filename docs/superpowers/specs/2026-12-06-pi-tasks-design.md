@@ -385,12 +385,13 @@ counterpart of the same injury model.
 1. **Intact baseline.** Run the plastic model (task 2) and log the stable BS→RG weight
    distribution and gait metrics.
 2. **Injury.** Reduce every BS→RG projection on both sides (BS→RG-E and BS→RG-F, L and R):
-   - preferred: set the BS→RG weight to 10% of intact on all four projections (spared-fibre
-     partial injury), leaving enough BS spikes for STDP to have a pre-synaptic signal;
-   - alternative: reduce the connection probability to 0.1 with `pairwise_bernoulli`.
-   Do **not** set it to zero: with no BS spikes, STDP cannot potentiate and "restoration"
-   would be impossible by construction. The probability variant also deletes synapses, which
-   STDP cannot recreate, so it is a structural control, not a recovery modality.
+   - primary mode (2026-12-08): delete synapses structurally — build only 10/20/30 % of each
+     projection (`--injury-mode prune --injury-fraction p`, `pairwise_bernoulli`), i.e. a
+     loss of terminals; STDP then has to strengthen the spared ones;
+   - earlier variant: scale every BS→RG weight to 10 % of intact
+     (`--injury-mode weight`), which keeps the number of synapses and only weakens them.
+   Do **not** set the weight or the spared fraction to zero: with no BS input, STDP cannot
+   potentiate and "restoration" would be impossible by construction.
 3. **Recovery.** Continue the simulation with STDP enabled (no external change). Measure
    whether the BS→RG weights and the gait metrics return toward the intact values.
 4. **Controls.**
@@ -445,6 +446,15 @@ The decisive parameter is `alpha`: at the reference 0.95 the **intact** side dep
 during the protocol (8.0 → 5.6 pA in 60 s), so the injured/intact ratio stays near 0.1 and
 no restoration is possible. At `alpha=0.2` potentiation dominates, the intact side stays at
 8.2-8.5 pA, and the injured side restores at ~0.29 pA/s.
+
+Structural protocol (2026-12-08, `--injury-mode prune`): the lesion is applied when the
+network is built, so the run starts injured and STDP acts from t=0 (no intact baseline inside
+the run). Only `p·4500` synapses exist per projection (`p` = 0.1/0.2/0.3), each starting at
+`w=8 pA`. The ceiling scales with the lesion, `Wmax_bs = 1.1·8/p` (30/45/90 pA), so that
+`Σw` can physically reach the intact `4500·8 pA`; `lambda=0.02` and `alpha=0.2` are shared by
+all conditions. `--injury-time` is ignored in this mode. The acceptance metric is
+`Σw / (4500·8)`, not the per-synapse weight. The structural experiment is reported on its own
+and is not validated against the rat dataset.
 
 ### 6.5 Results
 
@@ -504,6 +514,53 @@ itself is independent of the limb size. For a bilateral run the recovery panel p
 `mean(L,R)/intact` per BS→RG-E/F projection; the L/R ratio panel is kept for unilateral
 runs, where it remains the meaningful quantity.
 
+### 6.6 Structural lesion: pruning to 10/20/30 % of the BS→RG synapses (2026-12-08)
+
+The PI redefined the injury: first physically remove synapses, then restore the connection
+by weight growth on the survivors. The network is built with only a fraction `p` of every
+BS→RG-E/F projection (`--injury-mode prune --injury-fraction p`, `pairwise_bernoulli` on all
+four loops), so the lesion is a loss of terminals applied at t=0; STDP acts from the first
+spike. The ceiling scales with the lesion, `Wmax_bs = 1.1·8/p` pA (30/45/90 pA for
+p=0.3/0.2/0.1), because the surviving synapses must be able to carry the intact total
+conductance `4500·8 = 36000 pA`; `lambda_bs=0.02` and `alpha_bs=0.2` are shared by all
+conditions. Runs are 120 s with per-second weight snapshots; the no-STDP controls are 20 s
+runs with the same pruning. The acceptance metric is the total drive `Σw / 36000 pA`, not
+the per-synapse weight. This experiment is reported on its own and is **not** validated
+against the rat dataset.
+
+| spared | n | w start → end | drive end | 90 % at | corr E/F (60-120 s) | duty |
+|---|---|---|---|---|---|---|
+| 30 % | 1350 | 8.0 → 29.5 pA | 1.11 | 19 / 22 s | −0.21 / −0.23 | 0.33 / 0.34 |
+| 20 % | 900 | 8.0 → 44.4 pA | 1.11 | 19 / 21 s | −0.24 / −0.25 | 0.31 / 0.33 |
+| 10 % | 450 | 8.0 → 89.0 pA | 1.11 | 14 / 15 s | −0.22 / −0.25 | **0.05 / 0.08** |
+
+Controls without STDP keep `w = 8 pA` and therefore `Σw = p·36000 pA`; their SOL/TA
+correlation is −0.36/−0.40 (p=0.1), −0.37/−0.38 (p=0.2) and −0.38/−0.40 (p=0.3), duty
+0.33/0.30, 0.22/0.24 and 0.24/0.24, silent-bin fraction 36 %, 32 % and 26-28 % (against 1-3 %
+after recovery).
+
+Interpretation. STDP returns the total conductance of every lesioned projection to 100 % of
+intact within 14-22 s, and the ceiling stops it at 111 %; this is the restoration the task
+asks for. At 30 % and 20 % the gait survives the recovery (duty 0.31-0.34, SOL/TA
+−0.21…−0.25). At 10 % the conductance is restored but the pattern fails: all four MN drives
+lock at ~0.55, the left ankle is held near plantarflexion (mean 0.07 rad, range 0.55 rad over
+60-90 s) and stance duty falls to 0.05/0.08, while the bilateral correlation turns positive
+(+0.22, i.e. co-activation). The same lesion **without** STDP still walks (duty 0.33/0.30,
+SOL/TA −0.36/−0.40, `corr_LR` −0.23), so the failure is caused by the restoration itself: 450
+synapses must carry 11× the intact weight (89 pA per synapse), so every BS spike delivers a
+large synchronous EPSP and the RG cells fire tonically instead of alternating.
+
+The lesion therefore has a working range: down to 20 % of the terminals the CPG can be
+restored by weight growth; at 10 % the survivors cannot carry the same total conductance
+without destroying the pattern. The no-STDP controls also show that the lesion alone does not
+silence the CPG (silent bins 26-36 % against 1-3 % after recovery), so the gait is not the
+readout of recovery here — the readout is `Σw`.
+
+Figures: `plots.py --prune-compare runs/prune_p10_120 runs/prune_p20_120 runs/prune_p30_120
+--prune-controls runs/prune_ctrl_p10 runs/prune_ctrl_p20 runs/prune_ctrl_p30` writes
+`runs/prune_experiment/prune_recovery.png` (drive, spared-synapse weight, SOL/TA
+correlation, duty) and each run's `report3_recovery.png`.
+
 ## 7. Decisions (PI answers, 2026-12-06)
 
 1. **Task 1 — synchronous activity:** balanced bilateral BS. After the kick both BS pools
@@ -532,6 +589,8 @@ runs, where it remains the meaningful quantity.
 - `generate_plots.py` — the single plotting entry point; reads only the logs and writes
   the Task 3 figures, STDP weight traces and the injury recovery figure. `--window START:END`
   adds a windowed comparison (`report5`, `report6`), used for the recovered 45-60 s window.
+  `--prune-compare RUN... [--prune-controls RUN...]` draws the structural-lesion experiment
+  (`prune_recovery.png`: total drive, spared-synapse weight, SOL/TA correlation, duty).
 - Acceptance artifact: `runs/validation/` (5 s run + `render.mp4` + plots). Presentation
   set: `runs/presentation/` (recovered window, healthy validation, full recovery).
 

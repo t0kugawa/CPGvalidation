@@ -17,6 +17,7 @@ def connect_core(
     relay_delay=0.1,
     bs_p=1.0,
     bs_per_target=False,
+    bs_seed=0,
 ):
     stdp_bs = stdp if stdp_bs is None else stdp_bs
     relay_bs = relay if relay_bs is None else relay_bs
@@ -25,19 +26,27 @@ def connect_core(
         bs_conn = "all_to_all"
     else:
         bs_conn = {"rule": "pairwise_bernoulli", "p": float(bs_p)}
+    keep_rng = np.random.default_rng(int(bs_seed))
     for s in SIDES:
         bs_scale = injury_fraction if injury_side in (s, "both") else 1.0
         if use_bs_relay and bs_per_target:
+            n_keep = N_RG if bs_p >= 1.0 else max(1, int(round(N_RG * float(bs_p))))
             for kind, rg in (("e", "rg_e"), ("f", "rg_f")):
                 pgs = nodes[f"bs_{kind}_{s}"]
                 rel = nodes[f"bs_{kind}_relay_{s}"]
                 syn = _bs_synapse(nodes, stdp_bs, s, rg.replace("_", ""))
+                targets = nodes[f"{rg}_{s}"]
                 for i in range(N_BS):
                     block = rel[i * N_RG : (i + 1) * N_RG]
-                    nest.Connect(pgs[i], block, bs_conn, {"delay": relay_delay})
+                    nest.Connect(pgs[i], block, "all_to_all", {"delay": relay_delay})
+                    if bs_p >= 1.0:
+                        src, dst = block, targets
+                    else:
+                        idx = np.sort(keep_rng.choice(N_RG, size=n_keep, replace=False))
+                        src, dst = block[idx], targets[idx]
                     nest.Connect(
-                        block,
-                        nodes[f"{rg}_{s}"],
+                        src,
+                        dst,
                         "one_to_one",
                         {"synapse_model": syn, "weight": bs_w * bs_scale, "delay": bs_delay},
                     )

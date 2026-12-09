@@ -112,6 +112,7 @@ def _snapshot_weights(nodes, stdp_bs):
                     projection=f"bs_{kind}_{side}",
                     n=int(w.size),
                     mean_weight=float(np.mean(w)),
+                    total_weight=float(np.sum(w)),
                     median_weight=float(np.median(w)),
                     min_weight=float(np.min(w)),
                     max_weight=float(np.max(w)),

@@ -91,7 +91,14 @@ def parse_args(argv=None):
         "--injury-time",
         type=float,
         default=0.0,
-        help="time of the weight drop in seconds; 0 applies the injury at build time",
+        help="time of the weight drop in seconds; 0 applies the injury at build time "
+        "(ignored by --injury-mode prune, which always builds the pruned circuit)",
+    )
+    p.add_argument(
+        "--injury-mode",
+        choices=("weight", "prune"),
+        default="weight",
+        help="'weight' scales every BS->RG weight, 'prune' keeps only --injury-fraction of the BS->RG synapses",
     )
     p.add_argument(
         "--weights-snap-ms",
@@ -124,7 +131,7 @@ def main(argv=None):
     )
     snap_csv = (
         os.path.join(args.out, "weights_snap.csv")
-        if args.stdp and args.injury_side != "none"
+        if (args.stdp or args.injury_mode == "prune") and args.injury_side != "none"
         else None
     )
     video = os.path.join(args.out, "render.mp4") if args.render else None
@@ -150,6 +157,7 @@ def main(argv=None):
         injury_side=None if args.injury_side == "none" else args.injury_side,
         injury_fraction=args.injury_fraction,
         injury_t_ms=args.injury_time * 1000.0,
+        injury_mode=args.injury_mode,
         weights_csv=weights_csv,
         weights_snap_csv=snap_csv,
         weights_snap_ms=args.weights_snap_ms,

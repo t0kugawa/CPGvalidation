@@ -53,6 +53,7 @@ def run(
     injury_side=None,
     injury_fraction=0.1,
     injury_t_ms=0.0,
+    injury_mode="weight",
     weights_csv=None,
     weights_snap_csv=None,
     weights_snap_ms=2000.0,
@@ -61,6 +62,20 @@ def run(
 ):
     stdp_cut = stdp if stdp_cut is None else stdp_cut
     stdp_bs = stdp if stdp_bs is None else stdp_bs
+    if injury_mode not in ("weight", "prune"):
+        raise ValueError(f"unknown injury_mode {injury_mode!r}")
+    if injury_mode == "prune" and injury_side not in (None, "both"):
+        raise ValueError("prune injury removes synapses on both sides only")
+    if injury_mode == "prune" and injury_side is None:
+        raise ValueError("prune injury needs injury_side='both'")
+    if injury_mode == "prune":
+        prune_fraction = float(injury_fraction)
+        runtime_injury = None
+        build_injury = None
+    else:
+        prune_fraction = 1.0
+        runtime_injury = injury_side
+        build_injury = injury_side if injury_t_ms <= 0 else None
     nodes = build(
         seed,
         stdp_cut=stdp_cut,
@@ -82,12 +97,12 @@ def run(
         stdp_bs=stdp_bs,
         relay=relay,
         relay_bs=relay_bs,
-        injury_side=injury_side if injury_t_ms <= 0 else None,
+        injury_side=build_injury,
         injury_fraction=injury_fraction,
         bs_w=bs_w,
         bs_delay=bs_delay,
         relay_delay=relay_delay,
-        bs_p=bs_p,
+        bs_p=float(bs_p) * prune_fraction,
         bs_per_target=bs_per_target,
     )
     connect_commissural(nodes, r)
@@ -150,17 +165,17 @@ def run(
     t = 0.0
     step_i = 0
     kick_done = start_mode != "bs"
-    injury_done = injury_side is None or injury_t_ms <= 0
+    injury_done = runtime_injury is None or injury_t_ms <= 0
     while t < duration_ms - 1e-09:
-        if weights_snap_csv and stdp_bs and (t >= next_snap):
-            for row in _snapshot_weights(nodes, True):
+        if weights_snap_csv and (stdp_bs or injury_mode == "prune") and (t >= next_snap):
+            for row in _snapshot_weights(nodes, stdp_bs or relay_bs):
                 snap_rows.append(dict(time_ms=t, **row))
             next_snap = t + weights_snap_ms
         if start_mode == "bs" and (not kick_done) and (t >= bs_kick_ms):
             _set_bs_rate(nodes, "L", "f", bs_rate)
             kick_done = True
-        if injury_side is not None and (not injury_done) and (t >= injury_t_ms):
-            _apply_injury(nodes, injury_side, injury_fraction, stdp_bs, relay_bs)
+        if runtime_injury is not None and (not injury_done) and (t >= injury_t_ms):
+            _apply_injury(nodes, runtime_injury, injury_fraction, stdp_bs, relay_bs)
             injury_done = True
         if t >= DT:
             rates = rates_from_spikes(srs, t - DT, t)
@@ -276,7 +291,13 @@ def run(
             w.writeheader()
             w.writerows(snap_rows)
         print("saved", weights_snap_csv)
-    return summarize(bins)
+    summary = summarize(bins)
+    summary["injury_mode"] = injury_mode
+    summary["injury_fraction"] = float(injury_fraction)
+    summary["bs_p_effective"] = float(bs_p) * prune_fraction
+    summary["wmax_bs"] = float(wmax_bs)
+    summary["injury_t_ms"] = float(injury_t_ms) if injury_mode == "weight" else 0.0
+    return summary
 
 
 def set_cut(pools, rates):

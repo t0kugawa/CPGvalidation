@@ -15,7 +15,7 @@ import pandas as pd
 from t2xcpg.analysis import fit as F
 from t2xcpg.analysis import reference as R
 from t2xcpg.analysis import reports
-from t2xcpg.params import BS_W
+from t2xcpg.params import BS_W, N_BS, N_RG
 
 SIDES = ("L", "R")
 
@@ -274,11 +274,30 @@ def plot_injury(log, path):
     axes[0].set_title("BS->RG weights")
     axes[0].legend(fontsize=7)
     base = pivot.iloc[0]
+    n_intact = float(N_BS * N_RG)
+    count = df.pivot_table(
+        index="time_ms", columns="projection", values="n", aggfunc="mean"
+    ).sort_index()
+    pruned = float(count.to_numpy().min()) < 0.5 * n_intact
 
     def dropped(side):
         return min(float(pivot[f"bs_{kind}_{side}"].min()) for kind in ("e", "f")) < 0.5 * float(BS_W)
 
-    if dropped("L") and dropped("R"):
+    if pruned:
+        tot = df.copy()
+        if "total_weight" not in tot.columns:
+            tot["total_weight"] = tot["n"] * tot["mean_weight"]
+        tpow = tot.pivot_table(
+            index="time_ms", columns="projection", values="total_weight"
+        ).sort_index()
+        for kind, label in (("e", "E"), ("f", "F")):
+            drive = tpow[[f"bs_{kind}_{s}" for s in SIDES]].mean(axis=1)
+            axes[1].plot(pivot.index / 1000.0, drive / (n_intact * float(BS_W)), label=label)
+        axes[1].axhline(0.9, ls=":", color="k", label="90% of intact drive")
+        axes[1].set_ylabel("synaptic drive / intact")
+        n_now = int(round(float(count.iloc[-1].mean())))
+        axes[1].set_title(f"Recovery of the pruned loops (n={n_now}/{int(n_intact)})")
+    elif dropped("L") and dropped("R"):
         for kind, label in (("e", "E"), ("f", "F")):
             weight = pivot[[f"bs_{kind}_{s}" for s in SIDES]].mean(axis=1)
             axes[1].plot(pivot.index / 1000.0, weight / float(BS_W), label=f"{label} (mean L/R)")
@@ -319,16 +338,85 @@ def summarise(result):
     return "\n".join(lines)
 
 
+def _prune_label(path):
+    import re
+
+    m = re.search(r"p(\d+)(?:_|$)", os.path.basename(os.path.normpath(path)))
+    return f"{m.group(1)} % spared" if m else os.path.basename(os.path.normpath(path))
+
+
+def _prune_report(runs, controls):
+    import glob
+
+    for label, run_dir in list(runs) + [(f"{lab} (no STDP)", d) for lab, d in controls]:
+        snaps = sorted(glob.glob(os.path.join(run_dir, "*weights_snap.csv")))
+        run = pd.read_csv(os.path.join(run_dir, "run.csv"))
+        t = run["t_ms"].to_numpy(float) / 1000.0
+        line = f"{label:22s}"
+        if snaps:
+            df = pd.read_csv(snaps[0])
+            if "total_weight" not in df.columns:
+                df["total_weight"] = df["n"] * df["mean_weight"]
+            tot = df.pivot_table(index="time_ms", columns="projection", values="total_weight")
+            mean = df.pivot_table(index="time_ms", columns="projection", values="mean_weight")
+            intact = float(N_BS * N_RG) * float(BS_W)
+            hit = []
+            for kind in ("e", "f"):
+                cols = [f"bs_{kind}_{s}" for s in SIDES]
+                drive = tot[cols].mean(axis=1) / intact
+                idx = np.flatnonzero(drive.to_numpy() >= 0.9)
+                hit.append(f"{drive.iloc[-1]:.2f}" + (f"@{drive.index[idx[0]] / 1000:.0f}s" if idx.size else "@-"))
+            w_end = float(mean[[f"bs_e_{s}" for s in SIDES]].mean(axis=1).iloc[-1])
+            line += f" n={int(df['n'].iloc[-1]):5d} w_end={w_end:5.1f} pA  drive E/F {hit[0]}/{hit[1]}"
+        k = max(2, int(round(2.0 / max(float(np.median(np.diff(t))), 1e-3))))
+        mask = t >= max(5.0, float(t.max()) - 15.0)
+        cs, ds = [], []
+        for s in SIDES:
+            e = pd.Series(run[f"drive_E_{s}"].to_numpy(float)[mask])
+            f = pd.Series(run[f"drive_F_{s}"].to_numpy(float)[mask])
+            c = e.rolling(k, min_periods=k).corr(f)
+            cs.append(float(np.nanmean(c)) if np.isfinite(c).any() else float("nan"))
+            ds.append(float(np.mean(run[f"contact_{s}"].to_numpy(float)[mask] > 0.01)))
+        line += f"  corr {cs[0]:+.2f}/{cs[1]:+.2f}  duty {ds[0]:.2f}/{ds[1]:.2f}"
+        print(line)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Generate plots from a run log")
-    p.add_argument("run", help="run directory, or the CSV/H5 log itself")
+    p.add_argument("run", nargs="?", help="run directory, or the CSV/H5 log itself")
     p.add_argument("--out", default=None, help="plot directory")
+    p.add_argument(
+        "--prune-compare",
+        nargs="+",
+        default=None,
+        help="prune-injury run directories, drawn together in one cross-condition figure",
+    )
+    p.add_argument(
+        "--prune-controls",
+        nargs="*",
+        default=[],
+        help="matching no-STDP control runs for --prune-compare",
+    )
     p.add_argument(
         "--window",
         default=None,
         help="extra comparison over a sub-window in seconds, 'START:END'",
     )
     args = p.parse_args(argv)
+    if args.prune_compare:
+        runs = [(_prune_label(d), d) for d in args.prune_compare]
+        controls = [(_prune_label(d), d) for d in args.prune_controls]
+        out = args.out or "runs/prune_experiment"
+        os.makedirs(out, exist_ok=True)
+        reports.plot_prune_recovery(
+            runs, os.path.join(out, "prune_recovery.png"), controls=controls
+        )
+        for _, run_dir in list(runs) + list(controls):
+            reports.plot_recovery(run_dir, os.path.join(run_dir, "report3_recovery.png"))
+        _prune_report(runs, controls)
+        return
+    if not args.run:
+        raise SystemExit("give a run directory or --prune-compare")
     log = args.run
     run_dir = log if os.path.isdir(log) else os.path.dirname(os.path.abspath(log))
     if os.path.isdir(log):
